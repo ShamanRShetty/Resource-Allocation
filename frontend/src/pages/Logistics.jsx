@@ -1,101 +1,80 @@
-/*
-  WHAT THIS FILE DOES:
-  - Displays logistics management page with supply matching
-  - Allows selecting MULTIPLE beneficiaries from a list
-  - Shows a Mapbox map with optimized route connecting selected beneficiaries
-  - Uses Mapbox Directions API to calculate the best route
-  
-  REQUIREMENTS:
-  - You need a Mapbox Access Token (free tier available)
-  - Add VITE_MAPBOX_TOKEN to your .env file in frontend folder
-*/
+/**
+ * Logistics Page - MapLibre Version with OSRM Routing
+ * 
+ * Features:
+ * - Multiple beneficiary selection
+ * - Route optimization using free OSRM API
+ * - MapLibre GL (no API token needed!)
+ * - Supply matching
+ */
 
 import React, { useState, useEffect, useRef } from 'react';
-import mapboxgl from 'mapbox-gl';
-import 'mapbox-gl/dist/mapbox-gl.css';
-
-// Set your Mapbox token here - get free token at https://www.mapbox.com/
-mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || 'YOUR_MAPBOX_TOKEN_HERE';
+import maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
 
 const Logistics = () => {
-  // State for beneficiaries list
   const [beneficiaries, setBeneficiaries] = useState([]);
-  // State for selected beneficiaries (array of IDs)
   const [selectedBeneficiaries, setSelectedBeneficiaries] = useState([]);
-  // State for supplies
   const [supplies, setSupplies] = useState([]);
-  // Loading and error states
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  // Route information
   const [routeInfo, setRouteInfo] = useState(null);
   const [generatingRoute, setGeneratingRoute] = useState(false);
   
-  // Map references
   const mapContainer = useRef(null);
   const map = useRef(null);
   const markersRef = useRef([]);
 
-  // Fetch beneficiaries and supplies on component mount
   useEffect(() => {
     fetchData();
   }, []);
 
-  // Initialize map when component mounts
-    // Initialize map ONLY when container is ready
+  // Initialize MapLibre map
   useEffect(() => {
-    if (!mapContainer.current) return; // ← Critical guard
-    if (map.current) return;           // Prevent double init
+    if (!mapContainer.current || map.current) return;
 
-    map.current = new mapboxgl.Map({
-      container: mapContainer.current, // Now guaranteed to be a DOM element
-      style: 'mapbox://styles/mapbox/streets-v12',
+    map.current = new maplibregl.Map({
+      container: mapContainer.current,
+      style: import.meta.env.VITE_MAP_STYLE || 'https://demotiles.maplibre.org/style.json',
       center: [78.9629, 20.5937],
       zoom: 4
     });
 
-    map.current.addControl(new mapboxgl.NavigationControl(), 'top-right');
+    map.current.addControl(new maplibregl.NavigationControl(), 'top-right');
+    map.current.addControl(new maplibregl.ScaleControl(), 'bottom-right');
 
-    // Optional: Wait for map to load before allowing interactions
-    map.current.on('load', () => {
-      // You can trigger something here if needed
-    });
-
-    // Cleanup on unmount
     return () => {
       if (map.current) {
         map.current.remove();
         map.current = null;
       }
     };
-  }, []); // Empty dependency array is fine
+  }, []);
 
   const fetchData = async () => {
     try {
       const token = localStorage.getItem('token');
       
-      // Fetch beneficiaries
       const benResponse = await fetch('http://localhost:5000/api/beneficiaries', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       
       if (benResponse.ok) {
         const benData = await benResponse.json();
-        // Filter beneficiaries with valid coordinates
-        const withCoords = benData.filter(b => 
-          b.location?.coordinates?.lat && b.location?.coordinates?.lng
-        );
+        const withCoords = benData.beneficiaries?.filter(b => 
+          b.location?.coordinates?.[0] && b.location?.coordinates?.[1] &&
+          b.location.coordinates[0] !== 0 && b.location.coordinates[1] !== 0
+        ) || [];
         setBeneficiaries(withCoords);
       }
 
-      // Fetch supplies
-      const supplyResponse = await fetch('http://localhost:5000/api/supplies', {
+      const supplyResponse = await fetch('http://localhost:5000/api/logistics/resources', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       
       if (supplyResponse.ok) {
         const supplyData = await supplyResponse.json();
-        setSupplies(supplyData);
+        setSupplies(supplyData.resources || []);
       }
 
       setLoading(false);
@@ -106,20 +85,16 @@ const Logistics = () => {
     }
   };
 
-  // Handle checkbox selection for beneficiaries
   const handleSelectBeneficiary = (beneficiaryId) => {
     setSelectedBeneficiaries(prev => {
       if (prev.includes(beneficiaryId)) {
-        // Remove if already selected
         return prev.filter(id => id !== beneficiaryId);
       } else {
-        // Add if not selected
         return [...prev, beneficiaryId];
       }
     });
   };
 
-  // Select all beneficiaries
   const handleSelectAll = () => {
     if (selectedBeneficiaries.length === beneficiaries.length) {
       setSelectedBeneficiaries([]);
@@ -128,13 +103,10 @@ const Logistics = () => {
     }
   };
 
-  // Clear all markers and routes from map
   const clearMap = () => {
-    // Remove all markers
     markersRef.current.forEach(marker => marker.remove());
     markersRef.current = [];
 
-    // Remove route layer and source if they exist
     if (map.current.getLayer('route')) {
       map.current.removeLayer('route');
     }
@@ -143,7 +115,11 @@ const Logistics = () => {
     }
   };
 
-  // Generate optimized route using Mapbox Directions API
+  /**
+   * Generate optimized route using free OSRM API
+   * OSRM = Open Source Routing Machine
+   * Public demo server: https://router.project-osrm.org/
+   */
   const generateRoute = async () => {
     if (selectedBeneficiaries.length < 2) {
       alert('Please select at least 2 beneficiaries to generate a route');
@@ -155,25 +131,27 @@ const Logistics = () => {
     clearMap();
 
     try {
-      // Get selected beneficiaries with their coordinates
       const selected = beneficiaries.filter(b => 
         selectedBeneficiaries.includes(b._id)
       );
 
-      // Build coordinates string for Mapbox API
+      // Build coordinates for OSRM API
       // Format: lng,lat;lng,lat;lng,lat
-      const coordinates = selected.map(b => 
-        `${b.location.coordinates.lng},${b.location.coordinates.lat}`
-      ).join(';');
+      const coordinates = selected.map(b => {
+        const coords = b.location.coordinates;
+        return `${coords[0]},${coords[1]}`;
+      }).join(';');
 
-      // Call Mapbox Directions API with optimization
+      // Use OSRM public demo server (FREE!)
+      // For production, you should host your own OSRM instance
+      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${coordinates}`;
+      
       const response = await fetch(
-        `https://api.mapbox.com/directions/v5/mapbox/driving/${coordinates}?` +
-        `geometries=geojson&overview=full&steps=true&access_token=${mapboxgl.accessToken}`
+        `${osrmUrl}?overview=full&geometries=geojson&steps=true`
       );
 
       if (!response.ok) {
-        throw new Error('Failed to get route from Mapbox');
+        throw new Error('Failed to get route from OSRM');
       }
 
       const data = await response.json();
@@ -182,13 +160,15 @@ const Logistics = () => {
         const route = data.routes[0];
 
         // Add route line to map
+        const routeGeoJSON = {
+          type: 'Feature',
+          properties: {},
+          geometry: route.geometry
+        };
+
         map.current.addSource('route', {
           type: 'geojson',
-          data: {
-            type: 'Feature',
-            properties: {},
-            geometry: route.geometry
-          }
+          data: routeGeoJSON
         });
 
         map.current.addLayer({
@@ -208,9 +188,7 @@ const Logistics = () => {
 
         // Add markers for each beneficiary
         selected.forEach((ben, index) => {
-          // Create custom marker element
           const el = document.createElement('div');
-          el.className = 'custom-marker';
           el.style.cssText = `
             background-color: ${index === 0 ? '#22c55e' : index === selected.length - 1 ? '#ef4444' : '#3b82f6'};
             width: 30px;
@@ -223,32 +201,31 @@ const Logistics = () => {
             font-weight: bold;
             border: 3px solid white;
             box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            cursor: pointer;
           `;
           el.textContent = index + 1;
 
-          // Create popup
-          const popup = new mapboxgl.Popup({ offset: 25 })
-            .setHTML(`
-              <div style="padding: 8px;">
-                <strong>${ben.name}</strong><br/>
-                <span style="color: #666;">${ben.location?.village || 'Unknown'}</span><br/>
-                <span style="font-size: 12px;">Stop #${index + 1}</span>
-              </div>
-            `);
-
-          // Add marker to map
-          const marker = new mapboxgl.Marker(el)
-            .setLngLat([ben.location.coordinates.lng, ben.location.coordinates.lat])
-            .setPopup(popup)
+          const marker = new maplibregl.Marker({ element: el })
+            .setLngLat(ben.location.coordinates)
+            .setPopup(
+              new maplibregl.Popup({ offset: 25 })
+                .setHTML(`
+                  <div style="padding: 8px;">
+                    <strong>${ben.name}</strong><br/>
+                    <span style="color: #666;">${ben.address?.village || 'Unknown'}</span><br/>
+                    <span style="font-size: 12px;">Stop #${index + 1}</span>
+                  </div>
+                `)
+            )
             .addTo(map.current);
 
           markersRef.current.push(marker);
         });
 
         // Fit map to show entire route
-        const bounds = new mapboxgl.LngLatBounds();
+        const bounds = new maplibregl.LngLatBounds();
         selected.forEach(ben => {
-          bounds.extend([ben.location.coordinates.lng, ben.location.coordinates.lat]);
+          bounds.extend(ben.location.coordinates);
         });
         map.current.fitBounds(bounds, { padding: 50 });
 
@@ -258,10 +235,12 @@ const Logistics = () => {
           duration: Math.round(route.duration / 60), // Convert to minutes
           stops: selected.length
         });
+
+        console.log('[Logistics] Route generated successfully with OSRM');
       }
     } catch (err) {
       console.error('Error generating route:', err);
-      alert('Failed to generate route. Please check your Mapbox token and try again.');
+      alert('Failed to generate route. Please try again.');
     } finally {
       setGeneratingRoute(false);
     }
@@ -279,11 +258,10 @@ const Logistics = () => {
   return (
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="max-w-7xl mx-auto">
-        {/* Header */}
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-gray-800">Logistics Management</h1>
           <p className="text-gray-600 mt-2">
-            Select beneficiaries and generate optimized delivery routes
+            Select beneficiaries and generate optimized delivery routes (powered by OSRM)
           </p>
         </div>
 
@@ -305,7 +283,6 @@ const Logistics = () => {
               </span>
             </div>
 
-            {/* Select All Checkbox */}
             <div className="mb-4 pb-3 border-b">
               <label className="flex items-center cursor-pointer">
                 <input
@@ -318,7 +295,6 @@ const Logistics = () => {
               </label>
             </div>
 
-            {/* Beneficiaries List */}
             <div className="max-h-96 overflow-y-auto space-y-2">
               {beneficiaries.length === 0 ? (
                 <p className="text-gray-500 text-center py-4">
@@ -343,8 +319,8 @@ const Logistics = () => {
                     <div className="ml-3 flex-1">
                       <p className="font-medium text-gray-800">{ben.name}</p>
                       <p className="text-sm text-gray-500">
-                        {ben.location?.village || 'Unknown location'}
-                        {ben.location?.district && `, ${ben.location.district}`}
+                        {ben.address?.village || 'Unknown location'}
+                        {ben.address?.district && `, ${ben.address.district}`}
                       </p>
                     </div>
                     <span className="text-xs bg-gray-200 px-2 py-1 rounded">
@@ -355,7 +331,6 @@ const Logistics = () => {
               )}
             </div>
 
-            {/* Generate Route Button */}
             <div className="mt-6">
               <button
                 onClick={generateRoute}
@@ -388,7 +363,6 @@ const Logistics = () => {
 
           {/* Right Panel - Map */}
           <div className="bg-white rounded-xl shadow-lg overflow-hidden flex flex-col">
-            {/* Route Info Bar */}
             {routeInfo && (
               <div className="bg-blue-600 text-white p-4 flex justify-around">
                 <div className="text-center">
@@ -406,13 +380,10 @@ const Logistics = () => {
               </div>
             )}
 
-            {/* Map Container */}
-            <div ref={mapContainer} className="flex-1" />
+            <div ref={mapContainer} className="flex-1 min-h-[500px]" />
 
-            {/* Map Legend */}
             <div className="p-4 bg-gray-50 border-t">
-              <div className="p-4 bg-gray-50 border-t">
-              <div className="flex space-x-4 text-sm">
+              <div className="flex space-x-4 text-sm mb-2">
                 <span className="flex items-center">
                   <span className="w-4 h-4 rounded-full bg-green-500 mr-2"></span>
                   Start Point
@@ -426,11 +397,12 @@ const Logistics = () => {
                   End Point
                 </span>
               </div>
+              <p className="text-xs text-gray-500 text-center">
+                Powered by MapLibre GL + OSRM - Free & Open Source
+              </p>
             </div>
           </div>
         </div>
-        </div>
-
 
         {/* Supply Matching Section */}
         <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
@@ -450,19 +422,19 @@ const Logistics = () => {
                   className="bg-gray-50 rounded-lg p-4 border border-gray-200"
                 >
                   <h3 className="font-semibold text-gray-800">{supply.name}</h3>
-                  <p className="text-sm text-gray-500">{supply.category}</p>
+                  <p className="text-sm text-gray-500">{supply.type}</p>
                   <div className="mt-2 flex justify-between items-center">
                     <span className="text-lg font-bold text-blue-600">
-                      {supply.quantity} units
+                      {supply.availableQuantity || supply.quantity} {supply.unit}
                     </span>
                     <span className={`px-2 py-1 rounded text-xs ${
-                      supply.quantity > 100 
+                      (supply.availableQuantity || supply.quantity) > 100 
                         ? 'bg-green-100 text-green-800' 
-                        : supply.quantity > 20 
+                        : (supply.availableQuantity || supply.quantity) > 20 
                           ? 'bg-yellow-100 text-yellow-800'
                           : 'bg-red-100 text-red-800'
                     }`}>
-                      {supply.quantity > 100 ? 'In Stock' : supply.quantity > 20 ? 'Low' : 'Critical'}
+                      {(supply.availableQuantity || supply.quantity) > 100 ? 'In Stock' : (supply.availableQuantity || supply.quantity) > 20 ? 'Low' : 'Critical'}
                     </span>
                   </div>
                 </div>

@@ -40,6 +40,7 @@ exports.distribute = async (req, res) => {
         message: 'Beneficiary ID and items are required'
       });
     }
+    
 
     // Find beneficiary
     const beneficiary = await Beneficiary.findById(beneficiaryId);

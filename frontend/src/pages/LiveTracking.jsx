@@ -1,25 +1,24 @@
 /**
- * Live Tracking Page - Flipkart Style
+ * Live Tracking Page - MapLibre Version
  * 
  * Features:
- * - Live map with moving truck icon
+ * - Live map with moving truck icon using MapLibre GL
  * - Real-time ETA updates via Socket.io
  * - Status timeline (Packed → In Transit → Delivered)
  * - Distance remaining + countdown timer
+ * - NO API TOKEN REQUIRED!
  */
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { io } from 'socket.io-client';
-import mapboxgl from 'mapbox-gl';
-import 'mapbox-gl/dist/mapbox-gl.css';
+import maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import { formatDistanceToNow } from 'date-fns';
 import {
   Package, Truck, MapPin, Clock, CheckCircle, 
   AlertCircle, Navigation, Phone
 } from 'lucide-react';
-
-mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || 'YOUR_MAPBOX_TOKEN';
 
 const LiveTracking = () => {
   const { trackingId } = useParams();
@@ -108,18 +107,28 @@ const LiveTracking = () => {
     };
   }, [trackingId]);
   
-  // Initialize map
+  // Initialize MapLibre map
   useEffect(() => {
     if (!mapContainer.current || map.current) return;
     
-    map.current = new mapboxgl.Map({
+    // Create MapLibre map - NO API TOKEN NEEDED!
+    map.current = new maplibregl.Map({
       container: mapContainer.current,
-      style: 'mapbox://styles/mapbox/streets-v12',
-      center: [78.9629, 20.5937],
+      style: import.meta.env.VITE_MAP_STYLE || 'https://demotiles.maplibre.org/style.json',
+      center: [78.9629, 20.5937], // India center
       zoom: 12
     });
     
-    map.current.addControl(new mapboxgl.NavigationControl(), 'top-right');
+    // Add navigation controls
+    map.current.addControl(new maplibregl.NavigationControl(), 'top-right');
+    
+    // Add scale control
+    map.current.addControl(new maplibregl.ScaleControl(), 'bottom-right');
+    
+    // Wait for map to load
+    map.current.on('load', () => {
+      console.log('[MapLibre] Map loaded');
+    });
     
     return () => {
       if (map.current) {
@@ -162,33 +171,85 @@ const LiveTracking = () => {
     if (truckMarker.current) truckMarker.current.remove();
     if (destMarker.current) destMarker.current.remove();
     
-    // Add truck marker (current location)
+    // Create custom truck marker element
     if (tracking.currentLocation?.coordinates) {
       const truckEl = document.createElement('div');
       truckEl.innerHTML = '🚚';
       truckEl.style.fontSize = '32px';
+      truckEl.style.cursor = 'pointer';
       
-      truckMarker.current = new mapboxgl.Marker(truckEl)
+      truckMarker.current = new maplibregl.Marker({
+        element: truckEl,
+        anchor: 'center'
+      })
         .setLngLat(tracking.currentLocation.coordinates)
-        .setPopup(new mapboxgl.Popup().setHTML('<strong>Current Location</strong>'))
+        .setPopup(
+          new maplibregl.Popup({ offset: 25 })
+            .setHTML('<strong>Current Location</strong>')
+        )
         .addTo(map.current);
     }
     
-    // Add destination marker
+    // Create custom destination marker element
     if (tracking.destination?.coordinates) {
       const destEl = document.createElement('div');
       destEl.innerHTML = '📍';
       destEl.style.fontSize = '32px';
+      destEl.style.cursor = 'pointer';
       
-      destMarker.current = new mapboxgl.Marker(destEl)
+      destMarker.current = new maplibregl.Marker({
+        element: destEl,
+        anchor: 'bottom'
+      })
         .setLngLat(tracking.destination.coordinates)
-        .setPopup(new mapboxgl.Popup().setHTML('<strong>Destination</strong>'))
+        .setPopup(
+          new maplibregl.Popup({ offset: 25 })
+            .setHTML(`<strong>Destination</strong><br/>${tracking.destination.address || ''}`)
+        )
         .addTo(map.current);
+    }
+    
+    // Draw route line if available
+    if (tracking.plannedRoute && tracking.plannedRoute.coordinates) {
+      const routeGeoJSON = {
+        type: 'Feature',
+        properties: {},
+        geometry: tracking.plannedRoute
+      };
+      
+      // Remove existing route layer
+      if (map.current.getLayer('route')) {
+        map.current.removeLayer('route');
+      }
+      if (map.current.getSource('route')) {
+        map.current.removeSource('route');
+      }
+      
+      // Add route source and layer
+      map.current.addSource('route', {
+        type: 'geojson',
+        data: routeGeoJSON
+      });
+      
+      map.current.addLayer({
+        id: 'route',
+        type: 'line',
+        source: 'route',
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round'
+        },
+        paint: {
+          'line-color': '#3b82f6',
+          'line-width': 5,
+          'line-opacity': 0.75
+        }
+      });
     }
     
     // Fit map to show both markers
     if (tracking.currentLocation?.coordinates && tracking.destination?.coordinates) {
-      const bounds = new mapboxgl.LngLatBounds();
+      const bounds = new maplibregl.LngLatBounds();
       bounds.extend(tracking.currentLocation.coordinates);
       bounds.extend(tracking.destination.coordinates);
       map.current.fitBounds(bounds, { padding: 100 });
@@ -371,6 +432,9 @@ const LiveTracking = () => {
                 Live Location
               </h3>
               <div ref={mapContainer} className="w-full h-[500px] rounded-lg" />
+              <p className="text-xs text-gray-500 mt-2 text-center">
+                Powered by MapLibre GL JS - Open Source Mapping
+              </p>
             </div>
           </div>
         </div>

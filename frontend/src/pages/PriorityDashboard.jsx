@@ -10,16 +10,14 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../App';
-import mapboxgl from 'mapbox-gl';
-import 'mapbox-gl/dist/mapbox-gl.css';
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { formatDistanceToNow } from 'date-fns';
 import {
   AlertTriangle, Clock, MapPin, Users, TrendingUp,
   RefreshCw, Filter, Download, Bell
 } from 'lucide-react';
 
-// Set Mapbox token
-mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || 'YOUR_MAPBOX_TOKEN';
 
 const PriorityDashboard = () => {
   const { token } = useAuth();
@@ -58,31 +56,104 @@ const PriorityDashboard = () => {
   }, [selectedPriority]);
   
   // Initialize map
+    // MAP INITIALIZATION — FINAL WORKING VERSION
+    // MAP INITIALIZATION — PURE JAVASCRIPT (NO TS!)
+    // MAP INITIALIZATION — PURE JS, NO ERRORS
   useEffect(() => {
-    if (!mapContainer.current || map.current) return;
-    
-    map.current = new mapboxgl.Map({
-      container: mapContainer.current,
-      style: 'mapbox://styles/mapbox/streets-v12',
-      center: [78.9629, 20.5937], // India center
-      zoom: 4
-    });
-    
-    map.current.addControl(new mapboxgl.NavigationControl(), 'top-right');
-    
+    if (!mapContainer.current || map.current || !dashboard) return;
+
+    const initMap = () => {
+      if (!mapContainer.current) return;
+
+      const key = import.meta.env.VITE_MAPTILER_KEY;
+      if (!key) {
+        console.error("Missing VITE_MAPTILER_KEY in .env");
+        setError("Map key missing");
+        return;
+      }
+
+      map.current = new maplibregl.Map({
+        container: mapContainer.current,  // ← no !
+        style: `https://api.maptiler.com/maps/streets/style.json?key=${key}`,
+        center: [78.9629, 20.5937],
+        zoom: 4.8
+      });
+
+      map.current.addControl(new maplibregl.NavigationControl(), 'top-right');
+
+      map.current.on('load', () => {
+        map.current.resize();
+      });
+
+      console.log("Map initialized");
+    };
+
+    const timer = setTimeout(initMap, 200);
+
     return () => {
+      clearTimeout(timer);
       if (map.current) {
         map.current.remove();
         map.current = null;
       }
     };
-  }, []);
-  
+  }, [dashboard]);
   // Update map markers when data changes
+    // MARKER UPDATE — FINAL VERSION
+    // MARKER UPDATE — PURE JS, NO !
   useEffect(() => {
-    if (!map.current || !mapData.length) return;
-    
-    updateMapMarkers();
+    if (!map.current || !map.current.isStyleLoaded() || mapData.length === 0) return;
+
+    // Clear old markers
+    markersRef.current.forEach(marker => marker.remove());
+    markersRef.current = [];
+
+    const bounds = new maplibregl.LngLatBounds();
+
+    mapData.forEach(ben => {
+      if (!ben.location?.coordinates || ben.location.coordinates[0] === 0) return;
+
+      const [lng, lat] = ben.location.coordinates;
+
+      const el = document.createElement('div');
+      el.style.cssText = `
+        width: 28px; height: 28px;
+        background: ${getColorForPriority(ben.priorityColor)};
+        border: 3px solid white;
+        border-radius: 50%;
+        box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+        transform: translate(-50%, -50%);
+        cursor: pointer;
+      `;
+
+      const popup = new maplibregl.Popup({ offset: 15 })
+        .setHTML(`
+          <div style="padding:10px; min-width:180px; font-family:system-ui;">
+            <strong>${ben.name}</strong><br>
+            <span style="color:${getColorForPriority(ben.priorityColor)}; font-weight:bold;">
+              ${ben.priorityLevel} Priority
+            </span><br>
+            Score: <strong>${ben.vulnerabilityScore}</strong>/100<br>
+            ETA: ${formatETA(ben.estimatedDelivery)}
+          </div>
+        `);
+
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([lng, lat])
+        .setPopup(popup)
+        .addTo(map.current);  // ← NO !
+
+      markersRef.current.push(marker);
+      bounds.extend([lng, lat]);
+    });
+
+    if (!bounds.isEmpty()) {
+      map.current.fitBounds(bounds, {
+        padding: 80,
+        maxZoom: 12,
+        duration: 1200
+      });
+    }
   }, [mapData]);
   
   const loadDashboard = async () => {
@@ -148,7 +219,7 @@ const PriorityDashboard = () => {
       `;
       
       // Create popup
-      const popup = new mapboxgl.Popup({ offset: 25 })
+      const popup = new maplibregl.Popup({ offset: 25 })
         .setHTML(`
           <div style="padding: 8px;">
             <strong>${ben.name}</strong><br/>
@@ -160,17 +231,17 @@ const PriorityDashboard = () => {
           </div>
         `);
       
-      const marker = new mapboxgl.Marker(el)
-        .setLngLat([lng, lat])
-        .setPopup(popup)
-        .addTo(map.current);
+      const marker = new maplibregl.Marker(el)
+  .setLngLat([lng, lat])
+  .setPopup(popup)
+  .addTo(map.current);
       
       markersRef.current.push(marker);
     });
     
     // Fit map to markers
     if (mapData.length > 0) {
-      const bounds = new mapboxgl.LngLatBounds();
+      const bounds = new maplibregl.LngLatBounds();
       mapData.forEach(ben => {
         if (ben.location?.coordinates && ben.location.coordinates[0] !== 0) {
           bounds.extend(ben.location.coordinates);
@@ -333,7 +404,11 @@ const PriorityDashboard = () => {
             </span>
           </div>
           
-          <div ref={mapContainer} className="w-full h-96 rounded-lg" />
+          <div  
+  ref={mapContainer} 
+  className="w-full rounded-lg border border-gray-300"
+  style={{ height: '600px' }}  // ← THIS IS REQUIRED
+/>
           
           {/* Legend */}
           <div className="flex items-center justify-center space-x-4 mt-4 text-sm">
