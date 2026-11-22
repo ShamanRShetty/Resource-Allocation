@@ -3,19 +3,20 @@
  * 
  * Allows distributing aid to beneficiaries with:
  * - Beneficiary search/selection
- * - Biometric verification
+ * - Biometric face verification (live camera capture)
+ * - Manual override verification path with reason
  * - Item selection
- * - Distribution logging
+ * - Distribution logging & ledger block generation
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../App';
 import { beneficiaryAPI, aidAPI, logisticsAPI } from '../utils/api';
 import { queueAidDistribution } from '../utils/indexedDB';
 import SyncButton from '../components/SyncButton';
 import {
   Search, User, Package, CheckCircle, AlertCircle,
-  Plus, Minus, Camera, Loader, Send
+  Plus, Minus, Camera, Loader, Send, X, ShieldAlert, FileText
 } from 'lucide-react';
 
 const AidDistribution = () => {
@@ -29,6 +30,18 @@ const AidDistribution = () => {
   // Selected beneficiary
   const [selectedBeneficiary, setSelectedBeneficiary] = useState(null);
   const [verified, setVerified] = useState(false);
+  const [verificationMethod, setVerificationMethod] = useState(null); // 'face' | 'manual'
+  const [manualReason, setManualReason] = useState('');
+  const [showManualInput, setShowManualInput] = useState(false);
+  
+  // Camera state
+  const [showCamera, setShowCamera] = useState(false);
+  const [cameraLoading, setCameraLoading] = useState(false);
+  const [verifyingBiometric, setVerifyingBiometric] = useState(false);
+  const [capturedPhoto, setCapturedPhoto] = useState(null);
+  const [biometricResult, setBiometricResult] = useState(null);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
   
   // Resources
   const [resources, setResources] = useState([]);
@@ -76,12 +89,105 @@ const AidDistribution = () => {
     setSearchResults([]);
     setSearchQuery('');
     setVerified(false);
+    setVerificationMethod(null);
+    setManualReason('');
+    setShowManualInput(false);
     setSelectedItems([]);
+    setCapturedPhoto(null);
+    setBiometricResult(null);
+    stopCamera();
   };
-  
-  // Verify (placeholder - just simulates verification)
-  const verifyBeneficiary = () => {
+
+  // Camera handling
+  const startCamera = async () => {
+    setError(null);
+    setCameraLoading(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user' }
+      });
+      streamRef.current = stream;
+      setShowCamera(true);
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.onloadedmetadata = () => {
+          videoRef.current.play().catch(err => {
+            console.error('Play() failed:', err);
+            setError('Camera loaded but cannot display preview');
+          });
+        };
+      }
+    } catch (err) {
+      console.error('Camera error:', err);
+      setError('Unable to access camera: ' + err.message);
+    } finally {
+      setCameraLoading(false);
+    }
+  };
+
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+    setShowCamera(false);
+  };
+
+  // Capture frame and verify against beneficiary stored embedding
+  const captureAndVerify = async () => {
+    if (!videoRef.current || !selectedBeneficiary) return;
+    
+    const canvas = document.createElement('canvas');
+    canvas.width = videoRef.current.videoWidth;
+    canvas.height = videoRef.current.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(videoRef.current, 0, 0);
+    const imageData = canvas.toDataURL('image/jpeg', 0.85);
+    setCapturedPhoto(imageData);
+    stopCamera();
+    
+    // Call verification API
+    setVerifyingBiometric(true);
+    setError(null);
+    try {
+      const response = await aidAPI.verifyBiometric(selectedBeneficiary._id, imageData);
+      if (response.data.verified) {
+        setVerified(true);
+        setVerificationMethod('face');
+        setBiometricResult({
+          matched: true,
+          confidence: response.data.confidence,
+          distance: response.data.distance
+        });
+      } else {
+        setVerified(false);
+        setVerificationMethod(null);
+        setBiometricResult({
+          matched: false,
+          confidence: response.data.confidence,
+          distance: response.data.distance
+        });
+        setError(`Biometric verification failed: Face does not match registered beneficiary (distance: ${response.data.distance})`);
+      }
+    } catch (err) {
+      setVerified(false);
+      setVerificationMethod(null);
+      setError(err.response?.data?.message || err.message || 'Face verification failed');
+    } finally {
+      setVerifyingBiometric(false);
+    }
+  };
+
+  // Manual verification
+  const handleManualVerify = () => {
+    if (!manualReason.trim()) {
+      setError('Please provide a short reason for manual verification.');
+      return;
+    }
     setVerified(true);
+    setVerificationMethod('manual');
+    setShowManualInput(false);
+    setError(null);
   };
   
   // Add item
@@ -119,6 +225,11 @@ const AidDistribution = () => {
   // Submit distribution
   const handleSubmit = async () => {
     if (!selectedBeneficiary || selectedItems.length === 0) return;
+
+    if (!verified) {
+      setError('Beneficiary identity must be verified before distributing aid.');
+      return;
+    }
     
     setSubmitting(true);
     setError(null);
@@ -128,9 +239,10 @@ const AidDistribution = () => {
       const distributionData = {
         beneficiaryId: selectedBeneficiary._id,
         items: selectedItems,
-        verificationMethod: verified ? 'manual' : 'none',
+        verificationMethod: verificationMethod || 'manual',
+        biometricData: verificationMethod === 'face' ? capturedPhoto : undefined,
         distributionSite: 'Field Distribution',
-        notes: ''
+        notes: verificationMethod === 'manual' ? manualReason : ''
       };
       
       if (isOnline) {
@@ -145,6 +257,10 @@ const AidDistribution = () => {
       setSelectedBeneficiary(null);
       setSelectedItems([]);
       setVerified(false);
+      setVerificationMethod(null);
+      setManualReason('');
+      setCapturedPhoto(null);
+      setBiometricResult(null);
       
     } catch (err) {
       setError(err.response?.data?.message || 'Distribution failed');
@@ -153,13 +269,20 @@ const AidDistribution = () => {
     }
   };
   
+  const hasFaceEnrolled = selectedBeneficiary?.biometric?.faceEmbedding?.length === 128 || 
+                          selectedBeneficiary?.faceStatus === 'enrolled' ||
+                          selectedBeneficiary?.biometric?.faceImagePath;
+
+  const isPendingReview = selectedBeneficiary?.duplicateReview?.status === 'pending';
+  const isPossibleReview = selectedBeneficiary?.duplicateReview?.status === 'possible';
+
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">
       {/* Header */}
       <div className="flex justify-between items-center mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Aid Distribution</h1>
-          <p className="text-gray-600">Distribute aid to verified beneficiaries</p>
+          <p className="text-gray-600">Distribute aid with biometric face verification</p>
         </div>
         <SyncButton />
       </div>
@@ -179,7 +302,7 @@ const AidDistribution = () => {
       )}
       
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Left: Beneficiary Selection */}
+        {/* Left: Beneficiary Selection & Verification */}
         <div className="space-y-6">
           {/* Search */}
           <div className="card">
@@ -200,15 +323,25 @@ const AidDistribution = () => {
             
             {/* Search Results */}
             {searchResults.length > 0 && (
-              <div className="mt-4 space-y-2">
+              <div className="mt-4 space-y-2 max-h-60 overflow-y-auto">
                 {searchResults.map(b => (
                   <div
                     key={b._id}
                     onClick={() => selectBeneficiary(b)}
-                    className="p-3 border rounded-lg cursor-pointer hover:bg-gray-50"
+                    className="p-3 border rounded-lg cursor-pointer hover:bg-gray-50 flex items-center justify-between"
                   >
-                    <div className="font-medium">{b.name}</div>
-                    <div className="text-sm text-gray-500">{b.nationalId} • {b.address?.district}</div>
+                    <div>
+                      <div className="font-medium flex items-center">
+                        {b.name}
+                        {b.duplicateReview?.status === 'pending' && (
+                          <span className="ml-2 px-2 py-0.5 text-xs rounded bg-red-100 text-red-700">Pending Review</span>
+                        )}
+                        {b.duplicateReview?.status === 'possible' && (
+                          <span className="ml-2 px-2 py-0.5 text-xs rounded bg-yellow-100 text-yellow-700">Possible Match</span>
+                        )}
+                      </div>
+                      <div className="text-sm text-gray-500">{b.nationalId || 'No ID'} • {b.address?.district}</div>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -217,32 +350,149 @@ const AidDistribution = () => {
           
           {/* Selected Beneficiary */}
           {selectedBeneficiary && (
-            <div className="card">
-              <h3 className="text-lg font-semibold mb-4 flex items-center">
+            <div className="card space-y-4">
+              <h3 className="text-lg font-semibold flex items-center">
                 <User className="w-5 h-5 mr-2 text-primary-600" />
                 Selected Beneficiary
               </h3>
               
-              <div className="space-y-2">
+              <div className="space-y-1 text-sm">
                 <p><strong>Name:</strong> {selectedBeneficiary.name}</p>
                 <p><strong>ID:</strong> {selectedBeneficiary.nationalId || 'N/A'}</p>
                 <p><strong>Family Size:</strong> {selectedBeneficiary.familySize}</p>
                 <p><strong>District:</strong> {selectedBeneficiary.address?.district || 'N/A'}</p>
                 <p><strong>Aid Count:</strong> {selectedBeneficiary.aidCount || 0}</p>
+                <p><strong>Biometric Status:</strong> {hasFaceEnrolled ? 'Face Enrolled' : 'No Face on File'}</p>
               </div>
+
+              {/* Duplicate review alert badges */}
+              {isPendingReview && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg flex items-start text-red-700 text-sm">
+                  <ShieldAlert className="w-5 h-5 mr-2 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Blocked from Aid:</strong> This registration has a pending duplicate review flagged for strong face match (dist: {selectedBeneficiary.duplicateReview?.distance}). Requires admin clearance.
+                  </div>
+                </div>
+              )}
+
+              {isPossibleReview && (
+                <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg flex items-start text-yellow-800 text-sm">
+                  <AlertCircle className="w-5 h-5 mr-2 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Flagged:</strong> Possible face resemblance recorded (dist: {selectedBeneficiary.duplicateReview?.distance}). Aid distribution permitted and will be logged.
+                  </div>
+                </div>
+              )}
               
-              {/* Verification */}
-              <div className="mt-4 pt-4 border-t">
+              {/* Verification Section */}
+              <div className="mt-4 pt-4 border-t space-y-3">
+                <h4 className="font-medium text-gray-800">Identity Verification</h4>
+                
                 {verified ? (
-                  <div className="flex items-center text-green-600">
-                    <CheckCircle className="w-5 h-5 mr-2" />
-                    Verified
+                  <div className="p-3 bg-green-50 border border-green-200 rounded-lg flex items-center justify-between text-green-700">
+                    <div className="flex items-center">
+                      <CheckCircle className="w-5 h-5 mr-2" />
+                      <span>
+                        Verified via <strong>{verificationMethod === 'face' ? 'Live Face Match' : 'Manual Authorization'}</strong>
+                        {biometricResult?.distance && ` (distance: ${biometricResult.distance})`}
+                        {manualReason && ` — Reason: "${manualReason}"`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVerified(false);
+                        setVerificationMethod(null);
+                        setBiometricResult(null);
+                      }}
+                      className="text-xs text-green-800 underline ml-2"
+                    >
+                      Reset
+                    </button>
                   </div>
                 ) : (
-                  <button onClick={verifyBeneficiary} className="btn-secondary">
-                    <Camera className="w-4 h-4 mr-2" />
-                    Verify Identity
-                  </button>
+                  <div className="space-y-3">
+                    {/* Camera view */}
+                    {showCamera ? (
+                      <div className="space-y-3">
+                        <video ref={videoRef} autoPlay playsInline className="w-full max-w-sm mx-auto rounded-lg bg-black" />
+                        <div className="flex justify-center space-x-2">
+                          <button
+                            type="button"
+                            onClick={captureAndVerify}
+                            disabled={verifyingBiometric}
+                            className="btn-primary text-sm"
+                          >
+                            {verifyingBiometric ? <Loader className="w-4 h-4 animate-spin mr-1" /> : <Camera className="w-4 h-4 mr-1" />}
+                            Capture & Verify
+                          </button>
+                          <button
+                            type="button"
+                            onClick={stopCamera}
+                            className="btn-secondary text-sm"
+                          >
+                            <X className="w-4 h-4 mr-1" />
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {hasFaceEnrolled ? (
+                          <button
+                            type="button"
+                            onClick={startCamera}
+                            disabled={cameraLoading || verifyingBiometric || isPendingReview}
+                            className="btn-primary text-sm flex items-center"
+                          >
+                            {cameraLoading || verifyingBiometric ? <Loader className="w-4 h-4 animate-spin mr-2" /> : <Camera className="w-4 h-4 mr-2" />}
+                            Verify with Face Scan
+                          </button>
+                        ) : null}
+
+                        {/* Manual verification button for missing face or override */}
+                        <button
+                          type="button"
+                          onClick={() => setShowManualInput(!showManualInput)}
+                          disabled={isPendingReview}
+                          className="btn-secondary text-sm flex items-center"
+                        >
+                          <FileText className="w-4 h-4 mr-2" />
+                          {hasFaceEnrolled ? 'Manual Override' : 'Manual Verification (No Face on File)'}
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Manual reason input box */}
+                    {showManualInput && (
+                      <div className="p-3 bg-gray-50 border rounded-lg space-y-2">
+                        <label className="text-xs font-semibold text-gray-700">Reason for manual verification *</label>
+                        <input
+                          type="text"
+                          value={manualReason}
+                          onChange={(e) => setManualReason(e.target.value)}
+                          placeholder="e.g. Beneficiary has no face enrolled / ID verified by village leader"
+                          className="input text-sm w-full"
+                        />
+                        <div className="flex justify-end space-x-2">
+                          <button
+                            type="button"
+                            onClick={handleManualVerify}
+                            className="btn-primary text-xs"
+                          >
+                            Confirm Manual Verification
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowManualInput(false)}
+                            className="btn-secondary text-xs"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -272,7 +522,7 @@ const AidDistribution = () => {
                   </div>
                   <button
                     onClick={() => addItem(resource)}
-                    disabled={!selectedBeneficiary}
+                    disabled={!selectedBeneficiary || isPendingReview}
                     className="btn-primary text-sm"
                   >
                     <Plus className="w-4 h-4" />
@@ -325,7 +575,7 @@ const AidDistribution = () => {
             {selectedItems.length > 0 && selectedBeneficiary && (
               <button
                 onClick={handleSubmit}
-                disabled={submitting}
+                disabled={submitting || !verified || isPendingReview}
                 className="btn-success w-full mt-4"
               >
                 {submitting ? (
