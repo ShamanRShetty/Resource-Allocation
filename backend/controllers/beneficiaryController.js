@@ -668,3 +668,149 @@ exports.getEligibleForAid = async (req, res) => {
     });
   }
 };
+
+/**
+ * @route   GET /api/beneficiaries/reviews
+ * @desc    Get all beneficiaries pending or possible duplicate review
+ * @access  Private (NGO, Admin)
+ */
+exports.getReviews = async (req, res) => {
+  try {
+    const beneficiaries = await Beneficiary.find({
+      'duplicateReview.status': { $in: ['pending', 'possible'] }
+    })
+    .populate('duplicateReview.matchedBeneficiaryId', 'name phone address biometric.faceImagePath nationalId')
+    .populate('registeredBy', 'name email organization')
+    .sort({ 'duplicateReview.flaggedAt': -1 });
+
+    const reviews = beneficiaries.map(b => {
+      const matched = b.duplicateReview?.matchedBeneficiaryId;
+      return {
+        _id: b._id,
+        name: b.name,
+        phone: b.phone,
+        nationalId: b.nationalId,
+        address: b.address,
+        faceImagePath: b.biometric?.faceImagePath,
+        flaggedAt: b.duplicateReview?.flaggedAt,
+        status: b.duplicateReview?.status,
+        distance: b.duplicateReview?.distance,
+        matchedBeneficiary: matched ? {
+          _id: matched._id,
+          name: matched.name,
+          phone: matched.phone,
+          district: matched.address?.district,
+          nationalId: matched.nationalId,
+          faceImagePath: matched.biometric?.faceImagePath
+        } : null,
+        registeredBy: b.registeredBy ? {
+          name: b.registeredBy.name,
+          email: b.registeredBy.email
+        } : null
+      };
+    });
+
+    res.json({
+      success: true,
+      count: reviews.length,
+      reviews
+    });
+  } catch (error) {
+    console.error('Get reviews error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching duplicate reviews',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * @route   PUT /api/beneficiaries/:id/review
+ * @desc    Resolve a duplicate review (cleared or duplicate)
+ * @access  Private (NGO, Admin)
+ */
+exports.resolveReview = async (req, res) => {
+  try {
+    const { decision, note } = req.body;
+
+    if (!['cleared', 'duplicate'].includes(decision)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid decision. Must be "cleared" or "duplicate"'
+      });
+    }
+
+    if (!note || typeof note !== 'string' || note.trim().length < 10) {
+      return res.status(400).json({
+        success: false,
+        message: 'Review note is required and must be at least 10 characters long'
+      });
+    }
+
+    const beneficiary = await Beneficiary.findById(req.params.id);
+    if (!beneficiary) {
+      return res.status(404).json({
+        success: false,
+        message: 'Beneficiary not found'
+      });
+    }
+
+    // Return 409 if status is not pending or possible
+    const currentStatus = beneficiary.duplicateReview?.status;
+    if (!['pending', 'possible'].includes(currentStatus)) {
+      return res.status(409).json({
+        success: false,
+        message: `Cannot resolve review: status is currently "${currentStatus}", expected "pending" or "possible"`
+      });
+    }
+
+    const matchedId = beneficiary.duplicateReview?.matchedBeneficiaryId;
+
+    // Update duplicateReview fields only
+    beneficiary.duplicateReview.status = decision;
+    beneficiary.duplicateReview.reviewedBy = req.user.id;
+    beneficiary.duplicateReview.reviewedAt = new Date();
+    beneficiary.duplicateReview.reviewNote = note.trim();
+
+    await beneficiary.save();
+
+    // Write one ledger block of type duplicate_review_resolved
+    // (Must NOT contain face images or embeddings)
+    let ledgerEntry = null;
+    try {
+      ledgerEntry = await Ledger.addBlock(
+        'duplicate_review_resolved',
+        {
+          beneficiaryId: beneficiary._id,
+          matchedBeneficiaryId: matchedId || null,
+          decision,
+          reviewedBy: req.user.id,
+          timestamp: new Date()
+        },
+        req.user.id,
+        `Duplicate review for ${beneficiary.name} resolved as ${decision} by ${req.user.name || req.user.email}`
+      );
+    } catch (ledgerErr) {
+      console.error('Ledger error on duplicate review resolve:', ledgerErr);
+    }
+
+    res.json({
+      success: true,
+      message: `Duplicate review resolved as ${decision}`,
+      beneficiary: {
+        _id: beneficiary._id,
+        name: beneficiary.name,
+        duplicateReview: beneficiary.duplicateReview
+      },
+      ledgerHash: ledgerEntry?.hash
+    });
+  } catch (error) {
+    console.error('Resolve review error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error resolving duplicate review',
+      error: error.message
+    });
+  }
+};

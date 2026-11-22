@@ -28,7 +28,9 @@ const {
   deleteBeneficiary,
   getStats,
   searchNearby,
-  getEligibleForAid
+  getEligibleForAid,
+  getReviews,
+  resolveReview
 } = require('../controllers/beneficiaryController');
 
 // Import middleware
@@ -71,6 +73,24 @@ router.post(
 // Get all beneficiaries
 // GET /api/beneficiaries
 router.get('/', getAll);
+
+// Duplicate reviews listing
+// GET /api/beneficiaries/reviews
+// Allowed: ngo, admin only
+router.get(
+  '/reviews',
+  authorize('ngo', 'admin'),
+  getReviews
+);
+
+// Resolve duplicate review
+// PUT /api/beneficiaries/:id/review
+// Allowed: ngo, admin only
+router.put(
+  '/:id/review',
+  authorize('ngo', 'admin'),
+  resolveReview
+);
 
 // Get single beneficiary
 // GET /api/beneficiaries/:id
