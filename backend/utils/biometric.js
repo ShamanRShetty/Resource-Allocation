@@ -249,14 +249,14 @@ function compareEmbeddings(embedding1, embedding2, threshold = 0.6) {
 }
 
 /**
- * Compare two face images
+ * Compare two face images or embeddings
  */
-exports.compareFaces = async (storedImagePath, capturedImageData) => {
+exports.compareFaces = async (storedData, capturedImageData) => {
   console.log('[BIOMETRIC] ===== COMPARING FACES =====');
   
   try {
-    if (!storedImagePath) {
-      console.log('[BIOMETRIC] No stored image path');
+    if (!storedData) {
+      console.log('[BIOMETRIC] No stored biometric data');
       return {
         match: false,
         confidence: 0,
@@ -265,7 +265,7 @@ exports.compareFaces = async (storedImagePath, capturedImageData) => {
     }
     
     if (!capturedImageData) {
-      console.log('[BIOMETRIC] No captured image data');
+      console.log('[BIOMETRIC] No captured image provided');
       return {
         match: false,
         confidence: 0,
@@ -273,27 +273,34 @@ exports.compareFaces = async (storedImagePath, capturedImageData) => {
       };
     }
     
-    console.log('[BIOMETRIC] Stored image:', storedImagePath);
-    console.log('[BIOMETRIC] Captured image length:', capturedImageData.length);
-    
-    // Extract embeddings from both images
-    console.log('[BIOMETRIC] Extracting stored embedding...');
-    const storedEmbedding = await extractFaceEmbedding(storedImagePath);
+    // Extract stored embedding: can be Array already or image path
+    let storedEmbedding;
+    if (Array.isArray(storedData)) {
+      storedEmbedding = storedData;
+    } else {
+      console.log('[BIOMETRIC] Extracting stored embedding from path/data...');
+      storedEmbedding = await extractFaceEmbedding(storedData);
+    }
     
     console.log('[BIOMETRIC] Extracting captured embedding...');
     const capturedEmbedding = await extractFaceEmbedding(capturedImageData);
     
-    // Compare embeddings
-    const result = compareEmbeddings(storedEmbedding, capturedEmbedding);
+    // Thresholds
+    const strongThreshold = parseFloat(process.env.FACE_MATCH_STRONG || '0.45');
+    const weakThreshold = parseFloat(process.env.FACE_MATCH_WEAK || '0.58');
     
-    console.log('[BIOMETRIC] ✅ Comparison complete');
+    // Compare embeddings
+    const result = compareEmbeddings(storedEmbedding, capturedEmbedding, strongThreshold);
+    
+    console.log('[BIOMETRIC] ✅ Comparison complete. Distance:', result.distance);
     
     return {
       match: result.match,
       confidence: result.confidence,
       distance: result.distance,
       method: 'face-api.js',
-      threshold: 0.6
+      threshold: strongThreshold,
+      weakThreshold: weakThreshold
     };
     
   } catch (error) {

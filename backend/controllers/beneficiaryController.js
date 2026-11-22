@@ -113,40 +113,100 @@ exports.register = async (req, res) => {
     }
 
     // ========================================
-    // NO DUPLICATE - PROCEED WITH CREATION
+    // BIOMETRIC: Process Face Embedding & Duplicate Match BEFORE Saving
     // ========================================
-    
-    console.log('[REGISTER] No duplicate found, creating new beneficiary');
+    const strongThreshold = parseFloat(process.env.FACE_MATCH_STRONG || '0.45');
+    const weakThreshold = parseFloat(process.env.FACE_MATCH_WEAK || '0.58');
 
+    let extractedEmbedding = null;
+    let faceStatus = 'none';
+    let duplicateReview = undefined;
+
+    if (faceImageBase64) {
+      try {
+        console.log('[REGISTER] Extracting face embedding before save...');
+        extractedEmbedding = await generateFaceEmbedding(faceImageBase64);
+        if (extractedEmbedding && extractedEmbedding.length === 128) {
+          faceStatus = 'enrolled';
+
+          // Compare with all stored embeddings
+          const storedBeneficiaries = await Beneficiary.find({
+            'biometric.faceEmbedding': { $exists: true, $ne: [] },
+            status: { $ne: 'duplicate' }
+          }).select('_id name biometric.faceEmbedding');
+
+          let bestMatch = null;
+          let minDistance = Infinity;
+
+          for (const existing of storedBeneficiaries) {
+            const existingEmb = existing.biometric?.faceEmbedding;
+            if (existingEmb && existingEmb.length === 128) {
+              let sumSquares = 0;
+              for (let i = 0; i < 128; i++) {
+                const diff = extractedEmbedding[i] - existingEmb[i];
+                sumSquares += diff * diff;
+              }
+              const dist = Math.sqrt(sumSquares);
+              if (dist < minDistance) {
+                minDistance = dist;
+                bestMatch = existing;
+              }
+            }
+          }
+
+          if (bestMatch && minDistance < strongThreshold) {
+            console.log(`[REGISTER] ⚠️ Strong face match detected with ${bestMatch.name} (distance: ${minDistance.toFixed(3)})`);
+            duplicateReview = {
+              status: 'pending',
+              matchedBeneficiaryId: bestMatch._id,
+              distance: parseFloat(minDistance.toFixed(3)),
+              flaggedAt: new Date()
+            };
+          } else if (bestMatch && minDistance < weakThreshold) {
+            console.log(`[REGISTER] ℹ️ Weak face match detected with ${bestMatch.name} (distance: ${minDistance.toFixed(3)})`);
+            duplicateReview = {
+              status: 'possible',
+              matchedBeneficiaryId: bestMatch._id,
+              distance: parseFloat(minDistance.toFixed(3)),
+              flaggedAt: new Date()
+            };
+          }
+        } else {
+          faceStatus = 'no_face_detected';
+        }
+      } catch (embErr) {
+        console.log('[REGISTER] ⚠️ Face detection/embedding error:', embErr.message);
+        faceStatus = 'no_face_detected';
+      }
+    }
+
+    beneficiaryData.faceStatus = faceStatus;
+    if (duplicateReview) {
+      beneficiaryData.duplicateReview = duplicateReview;
+    }
+
+    // ========================================
+    // PROCEED WITH CREATION (NEVER REJECT FACE MATCH)
+    // ========================================
+    console.log('[REGISTER] Creating beneficiary record...');
     const beneficiary = await Beneficiary.create(beneficiaryData);
 
-    // ========================================
-// BIOMETRIC: Save face image + embedding
-// ========================================
-if (faceImageBase64) {
-  try {
-    // Save image to disk
-    const filePath = saveFaceImage(faceImageBase64, beneficiary._id);
-
-    if (filePath) {
-      // Generate face embedding
-      const embedding = await generateFaceEmbedding(faceImageBase64);
-      
-      beneficiary.biometric = {
-        faceImagePath: filePath,
-        faceEmbedding: embedding,  // ← Store 128-dimensional vector
-        capturedAt: new Date(),
-        capturedBy: req.user.id
-      };
-      
-      await beneficiary.save();
-      
-      console.log('[REGISTER] ✅ Face image and embedding saved');
+    // Save image to disk if provided
+    if (faceImageBase64) {
+      try {
+        const filePath = saveFaceImage(faceImageBase64, beneficiary._id);
+        beneficiary.biometric = {
+          faceImagePath: filePath || undefined,
+          faceEmbedding: extractedEmbedding || undefined,
+          capturedAt: new Date(),
+          capturedBy: req.user.id
+        };
+        await beneficiary.save();
+        console.log('[REGISTER] ✅ Face image and biometric record updated on beneficiary');
+      } catch (saveImgErr) {
+        console.log('[REGISTER] ⚠️ Image save to disk failed (non-critical):', saveImgErr.message);
+      }
     }
-  } catch (bioError) {
-    console.log('[REGISTER] ⚠️ Biometric save failed (non-critical):', bioError.message);
-  }
-}
 
     // ========================================
     // Ledger entry
@@ -172,11 +232,24 @@ if (faceImageBase64) {
     // ========================================
     console.log('[REGISTER] SUCCESS: Beneficiary created with ID:', beneficiary._id);
     
-    res.status(201).json({
+    const responsePayload = {
       success: true,
-      message: 'Beneficiary registered successfully',
+      message: duplicateReview?.status === 'pending'
+        ? 'Beneficiary registered with pending review: strong face match with existing beneficiary'
+        : duplicateReview?.status === 'possible'
+        ? 'Beneficiary registered with possible match flagged for review'
+        : 'Beneficiary registered successfully',
       beneficiary
-    });
+    };
+
+    if (duplicateReview) {
+      responsePayload.needsReview = true;
+      responsePayload.reviewStatus = duplicateReview.status;
+      responsePayload.matchedBeneficiaryId = duplicateReview.matchedBeneficiaryId;
+      responsePayload.distance = duplicateReview.distance;
+    }
+
+    res.status(201).json(responsePayload);
 
   } catch (error) {
     console.error('[REGISTER] Error:', error);
