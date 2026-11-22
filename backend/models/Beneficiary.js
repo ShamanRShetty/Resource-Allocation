@@ -173,7 +173,7 @@ const BeneficiarySchema = new mongoose.Schema({
   duplicateReview: {
     status: {
       type: String,
-      enum: ['pending', 'possible', 'approved', 'rejected'],
+      enum: ['pending', 'possible', 'cleared', 'duplicate'],
       default: undefined
     },
     matchedBeneficiaryId: {
@@ -181,7 +181,13 @@ const BeneficiarySchema = new mongoose.Schema({
       ref: 'Beneficiary'
     },
     distance: Number,
-    flaggedAt: Date
+    flaggedAt: Date,
+    reviewedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    },
+    reviewedAt: Date,
+    reviewNote: String
   },
 
   faceStatus: {

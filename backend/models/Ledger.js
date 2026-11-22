@@ -45,7 +45,7 @@ const LedgerSchema = new mongoose.Schema({
   // TRANSACTION DATA
   // ========================================
   
-  transactionType: {
+    transactionType: {
     type: String,
     enum: [
       'aid_distribution',    // Aid given to beneficiary
@@ -54,6 +54,7 @@ const LedgerSchema = new mongoose.Schema({
       'resource_transfer',   // Transfer between locations
       'donation_received',   // Donation from donor
       'verification',        // Verification action
+      'duplicate_review_resolved', // Duplicate review decision recorded
       'system_event'        // Other system events
     ],
     required: true
