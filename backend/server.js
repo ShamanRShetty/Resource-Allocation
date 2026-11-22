@@ -44,6 +44,7 @@ const syncRoutes = require('./routes/sync');
 const logisticsRoutes = require('./routes/logistics');
 const ledgerRoutes = require('./routes/ledger');
 const donorRoutes = require('./routes/donor');
+const donationRoutes = require('./routes/donations');
 const priorityRoutes = require('./routes/priority');
 const trackingRoutes = require('./routes/tracking');
 
@@ -56,6 +57,7 @@ app.use('/api/sync', syncRoutes);
 app.use('/api/logistics', logisticsRoutes);
 app.use('/api/ledger', ledgerRoutes);
 app.use('/api/donor', donorRoutes);
+app.use('/api/donations', donationRoutes);
 app.use('/api/priority', priorityRoutes);
 app.use('/api/tracking', trackingRoutes);
 
