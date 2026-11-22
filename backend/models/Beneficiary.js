@@ -168,6 +168,29 @@ const BeneficiarySchema = new mongoose.Schema({
   },
   
   // ========================================
+  // DUPLICATE REVIEW & FACE STATUS
+  // ========================================
+  duplicateReview: {
+    status: {
+      type: String,
+      enum: ['pending', 'possible', 'approved', 'rejected'],
+      default: undefined
+    },
+    matchedBeneficiaryId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Beneficiary'
+    },
+    distance: Number,
+    flaggedAt: Date
+  },
+
+  faceStatus: {
+    type: String,
+    enum: ['enrolled', 'none', 'no_face_detected'],
+    default: 'none'
+  },
+  
+  // ========================================
   // NEW FIELDS: VULNERABILITY SCORING
   // ========================================
   

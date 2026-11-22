@@ -61,34 +61,68 @@ exports.distribute = async (req, res) => {
       });
     }
 
-    // Biometric verification if provided
-let biometricVerification = null;
-if (verificationMethod === 'biometric' && biometricData) {
-  // Compare using stored embedding or image
-  const verificationResult = await compareFaces(
-    beneficiary.biometric?.faceImagePath,
-    biometricData
-  );
-  
-  biometricVerification = {
-    verified: verificationResult.match,
-    confidence: verificationResult.confidence,
-    distance: verificationResult.distance,
-    timestamp: new Date()
-  };
+    // Check duplicate review status: pending blocks aid with 409
+    if (beneficiary.duplicateReview?.status === 'pending') {
+      return res.status(409).json({
+        success: false,
+        message: 'Aid distribution blocked: Beneficiary has a pending duplicate review due to a face match.',
+        duplicateReview: beneficiary.duplicateReview
+      });
+    }
 
-  // Require minimum confidence threshold
-  if (!verificationResult.match || verificationResult.confidence < 0.4) {
-    return res.status(400).json({
-      success: false,
-      message: 'Biometric verification failed',
-      confidence: verificationResult.confidence,
-      distance: verificationResult.distance
-    });
-  }
-  
-  console.log('[AID] ✅ Biometric verification passed:', verificationResult);
-}
+    // Biometric verification if provided
+    let biometricVerification = null;
+    let actualVerificationMethod = verificationMethod || 'manual';
+    let actualVerificationNote = notes || '';
+
+    if (beneficiary.duplicateReview?.status === 'possible') {
+      actualVerificationNote = (actualVerificationNote ? actualVerificationNote + ' | ' : '') +
+        `Flagged: Possible duplicate face match with ${beneficiary.duplicateReview.matchedBeneficiaryId} (dist: ${beneficiary.duplicateReview.distance})`;
+    }
+
+    if (verificationMethod === 'biometric' || verificationMethod === 'face') {
+      if (!biometricData) {
+        return res.status(400).json({
+          success: false,
+          message: 'Biometric face data is required for face verification'
+        });
+      }
+
+      // Check if beneficiary has stored embedding or image
+      const storedData = (beneficiary.biometric?.faceEmbedding && beneficiary.biometric.faceEmbedding.length === 128)
+        ? beneficiary.biometric.faceEmbedding
+        : beneficiary.biometric?.faceImagePath;
+
+      if (!storedData) {
+        return res.status(400).json({
+          success: false,
+          message: 'No biometric data registered for this beneficiary'
+        });
+      }
+
+      const verificationResult = await compareFaces(storedData, biometricData);
+
+      biometricVerification = {
+        verified: verificationResult.match,
+        confidence: verificationResult.confidence,
+        distance: verificationResult.distance,
+        timestamp: new Date()
+      };
+
+      if (!verificationResult.match) {
+        return res.status(400).json({
+          success: false,
+          message: 'Biometric verification failed: Face does not match registered beneficiary',
+          confidence: verificationResult.confidence,
+          distance: verificationResult.distance
+        });
+      }
+
+      actualVerificationMethod = 'face';
+      console.log('[AID] ✅ Biometric verification passed:', verificationResult);
+    } else if (verificationMethod === 'manual') {
+      actualVerificationMethod = 'manual';
+    }
 
     // Update resource inventory
     for (const item of items) {
@@ -128,7 +162,8 @@ if (verificationMethod === 'biometric' && biometricData) {
       distributionDate: new Date(),
       distributionLocation: parsedLocation,
       distributionSite,
-      verificationMethod: verificationMethod || 'manual',
+      verificationMethod: actualVerificationMethod,
+      verificationNote: actualVerificationNote,
       biometricMatch: biometricVerification,
       notes
     });
@@ -206,7 +241,11 @@ exports.verifyBiometric = async (req, res) => {
     }
 
     // Check if beneficiary has biometric data
-    if (!beneficiary.biometric?.faceImagePath) {
+    const storedData = (beneficiary.biometric?.faceEmbedding && beneficiary.biometric.faceEmbedding.length === 128)
+      ? beneficiary.biometric.faceEmbedding
+      : beneficiary.biometric?.faceImagePath;
+
+    if (!storedData) {
       return res.status(400).json({
         success: false,
         message: 'No biometric data registered for this beneficiary'
@@ -215,14 +254,16 @@ exports.verifyBiometric = async (req, res) => {
 
     // Compare faces
     const result = await compareFaces(
-      beneficiary.biometric.faceImagePath,
+      storedData,
       faceImageData
     );
 
     res.json({
       success: true,
       verified: result.match,
+      match: result.match,
       confidence: result.confidence,
+      distance: result.distance,
       beneficiary: {
         id: beneficiary._id,
         name: beneficiary.name,
