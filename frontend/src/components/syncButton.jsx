@@ -14,6 +14,7 @@ import {
   deleteBeneficiaryFromQueue,
   deleteAidFromQueue,
   deleteLossFromQueue,
+  deleteFromOfflineQueue,
   getDeviceId
 } from '../utils/indexedDB';
 
