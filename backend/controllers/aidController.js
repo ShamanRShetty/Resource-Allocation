@@ -61,7 +61,7 @@ exports.distribute = async (req, res) => {
       });
     }
 
-    // Check duplicate review status: pending blocks aid with 409
+    // Check duplicate review status: pending or duplicate blocks aid with 409
     if (beneficiary.duplicateReview?.status === 'pending') {
       return res.status(409).json({
         success: false,
@@ -70,10 +70,60 @@ exports.distribute = async (req, res) => {
       });
     }
 
+    if (beneficiary.duplicateReview?.status === 'duplicate') {
+      return res.status(409).json({
+        success: false,
+        message: 'Aid distribution blocked: Beneficiary has been identified as a duplicate.',
+        duplicateReview: beneficiary.duplicateReview
+      });
+    }
+
     // Biometric verification if provided
     let biometricVerification = null;
     let actualVerificationMethod = verificationMethod || 'manual';
     let actualVerificationNote = notes || '';
+
+    // Check if beneficiary has an enrolled face
+    const hasEnrolledFace = beneficiary.faceStatus === 'enrolled' ||
+      (beneficiary.biometric?.faceEmbedding && beneficiary.biometric.faceEmbedding.length === 128) ||
+      Boolean(beneficiary.biometric?.faceImagePath);
+
+    if (hasEnrolledFace) {
+      if (!verificationMethod) {
+        return res.status(400).json({
+          success: false,
+          message: 'Verification method is required for an enrolled beneficiary'
+        });
+      }
+
+      if (!['biometric', 'face', 'manual'].includes(verificationMethod)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid verification method for face-enrolled beneficiary'
+        });
+      }
+
+      if (verificationMethod === 'manual') {
+        // Enforce role restriction: only ngo and admin can manually override
+        if (!['ngo', 'admin'].includes(req.user.role)) {
+          return res.status(403).json({
+            success: false,
+            message: 'Field workers cannot manually override verification for enrolled beneficiaries'
+          });
+        }
+
+        // Reason must be at least 10 characters
+        if (!notes || typeof notes !== 'string' || notes.trim().length < 10) {
+          return res.status(400).json({
+            success: false,
+            message: 'Manual verification reason required (min 10 characters)'
+          });
+        }
+
+        actualVerificationMethod = 'manual';
+        actualVerificationNote = notes.trim();
+      }
+    }
 
     if (beneficiary.duplicateReview?.status === 'possible') {
       actualVerificationNote = (actualVerificationNote ? actualVerificationNote + ' | ' : '') +
