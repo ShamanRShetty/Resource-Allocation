@@ -20,6 +20,9 @@ import {
   AlertCircle, Navigation, Phone
 } from 'lucide-react';
 
+const API_BASE_URL = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace(/\/api\/?$/, '') : 'http://localhost:5000';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+
 const LiveTracking = () => {
   const { trackingId } = useParams();
   
@@ -56,7 +59,7 @@ const LiveTracking = () => {
   useEffect(() => {
     if (!trackingId) return;
     
-    socket.current = io('http://localhost:5000');
+    socket.current = io(API_BASE_URL);
     
     socket.current.on('connect', () => {
       console.log('[Socket] Connected');
@@ -147,7 +150,7 @@ const LiveTracking = () => {
   
   const loadTracking = async () => {
     try {
-      const response = await fetch(`http://localhost:5000/api/tracking/${trackingId}`);
+      const response = await fetch(`${API_URL}/tracking/${trackingId}`);
       
       if (!response.ok) {
         throw new Error('Tracking not found');

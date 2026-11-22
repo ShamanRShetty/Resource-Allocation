@@ -18,6 +18,8 @@ import {
   RefreshCw, Filter, Download, Bell
 } from 'lucide-react';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+
 
 const PriorityDashboard = () => {
   const { token } = useAuth();
@@ -158,7 +160,7 @@ const PriorityDashboard = () => {
   
   const loadDashboard = async () => {
     try {
-      const response = await fetch('http://localhost:5000/api/priority/dashboard', {
+      const response = await fetch(`${API_URL}/priority/dashboard`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       
@@ -178,8 +180,8 @@ const PriorityDashboard = () => {
   const loadMapData = async () => {
     try {
       const url = selectedPriority
-        ? `http://localhost:5000/api/priority/map-data?priorityLevel=${selectedPriority}`
-        : 'http://localhost:5000/api/priority/map-data';
+        ? `${API_URL}/priority/map-data?priorityLevel=${selectedPriority}`
+        : `${API_URL}/priority/map-data`;
       
       const response = await fetch(url, {
         headers: { 'Authorization': `Bearer ${token}` }
@@ -289,7 +291,7 @@ const PriorityDashboard = () => {
   const triggerManualUpdate = async () => {
     try {
       setLoading(true);
-      await fetch('http://localhost:5000/api/priority/update-all', {
+      await fetch(`${API_URL}/priority/update-all`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` }
       });
