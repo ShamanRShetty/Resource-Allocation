@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../App';
 import { 
   Menu, X, Home, Users, Package, Truck, Heart, 
-  BookOpen, LogOut, User, Wifi, WifiOff, AlertTriangle, ChevronDown
+  BookOpen, LogOut, User, Wifi, WifiOff, AlertTriangle, ChevronDown, ShieldAlert
 } from 'lucide-react';
 
 const Navbar = () => {
@@ -76,13 +76,23 @@ const Navbar = () => {
                     )}
 
                     {['ngo', 'admin'].includes(user?.role) && (
-                      <Link to="/logistics" onClick={() => setDropdownOpen(false)} className="flex items-center px-5 py-3 hover:bg-gray-50 text-gray-800">
-                        <Truck className="w-5 h-5 mr-3 text-purple-600" />
-                        <div>
-                          <div className="font-medium">Logistics</div>
-                          <div className="text-xs text-gray-500">Fleet & routes</div>
-                        </div>
-                      </Link>
+                      <>
+                        <Link to="/logistics" onClick={() => setDropdownOpen(false)} className="flex items-center px-5 py-3 hover:bg-gray-50 text-gray-800">
+                          <Truck className="w-5 h-5 mr-3 text-purple-600" />
+                          <div>
+                            <div className="font-medium">Logistics</div>
+                            <div className="text-xs text-gray-500">Fleet & routes</div>
+                          </div>
+                        </Link>
+
+                        <Link to="/duplicate-reviews" onClick={() => setDropdownOpen(false)} className="flex items-center px-5 py-3 hover:bg-gray-50 text-gray-800">
+                          <ShieldAlert className="w-5 h-5 mr-3 text-yellow-600" />
+                          <div>
+                            <div className="font-medium">Duplicate Reviews</div>
+                            <div className="text-xs text-gray-500">Flagged duplicate queue</div>
+                          </div>
+                        </Link>
+                      </>
                     )}
 
                     {['donor', 'admin'].includes(user?.role) && (

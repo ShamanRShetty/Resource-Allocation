@@ -26,6 +26,7 @@ import DonorPortal from './pages/DonorPortal';
 import LedgerExplorer from './pages/LedgerExplorer';
 import PriorityDashboard from './pages/PriorityDashboard';
 import LiveTracking from './pages/LiveTracking';
+import DuplicateReviews from './pages/DuplicateReviews';
 // Components
 import Navbar from './components/Navbar';
 import OfflineBanner from './components/OfflineBanner';
@@ -195,6 +196,15 @@ function App() {
               element={
                 <ProtectedRoute allowedRoles={['ngo', 'admin']}>
                   <Logistics />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/duplicate-reviews"
+              element={
+                <ProtectedRoute allowedRoles={['ngo', 'admin']}>
+                  <DuplicateReviews />
                 </ProtectedRoute>
               }
             />

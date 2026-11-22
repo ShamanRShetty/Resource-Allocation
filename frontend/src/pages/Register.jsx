@@ -48,7 +48,7 @@ const Register = () => {
   
   // Form states
   const [submitting, setSubmitting] = useState(false);
-  const [submitMessage, setSubmitMessage] = useState({ type: '', text: '' });
+  const [submitMessage, setSubmitMessage] = useState({ type: '', text: '', needsReview: false });
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [offlineCount, setOfflineCount] = useState(0);
 
@@ -422,12 +422,17 @@ needs: formData.needs.map(n => ({ type: needsMap[n] }))
 
         });
 
+        const data = await response.json();
+
         if (response.ok) {
-          setSubmitMessage({ type: 'success', text: 'Beneficiary registered successfully!' });
+          setSubmitMessage({
+            type: 'success',
+            text: 'Beneficiary registered successfully!',
+            needsReview: Boolean(data.needsReview)
+          });
           resetForm();
         } else {
-          const error = await response.json();
-          throw new Error(error.message || 'Registration failed');
+          throw new Error(data.message || 'Registration failed');
         }
       } else {
         // Save to offline queue
@@ -587,6 +592,15 @@ request.onsuccess = () => {
         <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl p-8">
           
           {/* Submit Message */}
+          {submitMessage.needsReview && (
+            <div className="mb-6 p-4 rounded-lg bg-yellow-50 text-yellow-800 border border-yellow-300 flex items-start text-sm">
+              <span className="mr-2 text-base">⚠️</span>
+              <div>
+                <strong>Possible duplicate. An NGO or admin will review. Aid is paused until then.</strong>
+              </div>
+            </div>
+          )}
+
           {submitMessage.text && (
             <div className={`mb-6 p-4 rounded-lg ${
               submitMessage.type === 'success' 

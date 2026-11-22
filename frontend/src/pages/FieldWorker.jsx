@@ -59,6 +59,7 @@ const FieldWorker = () => {
   // UI state
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [needsReviewNotice, setNeedsReviewNotice] = useState(false);
   const [error, setError] = useState(null);
   
   // Need types
@@ -196,6 +197,7 @@ const FieldWorker = () => {
     setSubmitting(true);
     setError(null);
     setSuccess(false);
+    setNeedsReviewNotice(false);
     
     try {
       // Prepare beneficiary data
@@ -225,6 +227,9 @@ const FieldWorker = () => {
         
         if (response.data.success) {
           setSuccess(true);
+          if (response.data.needsReview) {
+            setNeedsReviewNotice(true);
+          }
           resetForm();
         } else {
           setError(response.data.message || 'Failed to register');
@@ -307,6 +312,15 @@ const FieldWorker = () => {
       )}
       
       {/* Success/Error Messages */}
+      {needsReviewNotice && (
+        <div className="mb-6 p-4 bg-yellow-50 border border-yellow-300 rounded-lg text-yellow-800 flex items-start text-sm">
+          <AlertCircle className="w-5 h-5 mr-2 flex-shrink-0 mt-0.5 text-yellow-600" />
+          <div>
+            <strong>Possible duplicate. An NGO or admin will review. Aid is paused until then.</strong>
+          </div>
+        </div>
+      )}
+
       {success && (
         <div className="alert-success mb-6 flex items-center">
           <CheckCircle className="w-5 h-5 mr-2" />
