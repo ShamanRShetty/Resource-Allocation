@@ -89,9 +89,11 @@ const AidLogSchema = new mongoose.Schema({
   
   verificationMethod: {
     type: String,
-    enum: ['biometric', 'national_id', 'manual', 'none'],
+    enum: ['biometric', 'face', 'national_id', 'manual', 'none'],
     default: 'manual'
   },
+  
+  verificationNote: String,
   
   // Biometric verification result
   biometricMatch: {
