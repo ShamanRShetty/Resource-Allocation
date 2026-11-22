@@ -98,6 +98,17 @@ const AidDistribution = () => {
     stopCamera();
   };
 
+  // Attach stream to video element once it is rendered in the DOM
+  useEffect(() => {
+    if (showCamera && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(err => {
+        console.error('Play() failed:', err);
+        setError('Camera loaded but cannot display preview');
+      });
+    }
+  }, [showCamera]);
+
   // Camera handling
   const startCamera = async () => {
     setError(null);
@@ -107,16 +118,7 @@ const AidDistribution = () => {
         video: { facingMode: 'user' }
       });
       streamRef.current = stream;
-      setShowCamera(true);
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.onloadedmetadata = () => {
-          videoRef.current.play().catch(err => {
-            console.error('Play() failed:', err);
-            setError('Camera loaded but cannot display preview');
-          });
-        };
-      }
+      setShowCamera(true); // triggers useEffect above to attach stream after render
     } catch (err) {
       console.error('Camera error:', err);
       setError('Unable to access camera: ' + err.message);
@@ -415,7 +417,7 @@ const AidDistribution = () => {
                     {/* Camera view */}
                     {showCamera ? (
                       <div className="space-y-3">
-                        <video ref={videoRef} autoPlay playsInline className="w-full max-w-sm mx-auto rounded-lg bg-black" />
+                        <video ref={videoRef} autoPlay playsInline muted className="w-full max-w-sm mx-auto rounded-lg bg-black" />
                         <div className="flex justify-center space-x-2">
                           <button
                             type="button"
