@@ -1,3 +1,4 @@
+const { transaction } = require('../utils/relief');
 /**
  * Donation Controller
  * 
@@ -47,48 +48,52 @@ exports.createDonation = async (req, res) => {
     }
 
     // Create resource from donation
-    const resource = await Resource.create({
-      name,
-      type,
-      subType,
-      description,
-      quantity,
-      unit,
-      unitValue,
-      currency: currency || 'USD',
-      donor: req.user.id,
-      donorName: donor.name,
-      donationBatch: `DONATION-${Date.now()}`,
-      donationDate: new Date(),
-      receivedDate: new Date(),
-      expiryDate: expiryDate ? new Date(expiryDate) : null,
-      storageLocation: storageLocation || {
-        warehouseId: 'WH001',
-        warehouseName: 'Central Warehouse'
-      },
-      addedBy: req.user.id,
-      status: 'available',
-      priority: 'medium',
-      notes
-    });
-
-    // Add to blockchain ledger
-    const ledgerEntry = await Ledger.addBlock(
-      'donation_received',
-      {
-        donationId: resource._id,
-        donorId: req.user.id,
+    const { resource, ledgerEntry } = await transaction(async () => {
+      const resource = await Resource.create({
+        name,
+        type,
+        subType,
+        description,
+        quantity,
+        unit,
+        unitValue,
+        currency: currency || 'USD',
+        donor: req.user.id,
         donorName: donor.name,
-        resourceName: resource.name,
-        resourceType: resource.type,
-        quantity: resource.quantity,
-        unit: resource.unit,
-        totalValue: resource.totalValue,
-        timestamp: new Date()
-      },
-      req.user.id,
-      `Donation received: ${quantity} ${unit} of ${name} from ${donor.name}`
-    );
+        donationBatch: `DONATION-${Date.now()}`,
+        donationDate: new Date(),
+        receivedDate: new Date(),
+        expiryDate: expiryDate ? new Date(expiryDate) : null,
+        storageLocation: storageLocation || {
+          warehouseId: 'WH001',
+          warehouseName: 'Central Warehouse'
+        },
+        addedBy: req.user.id,
+        status: 'available',
+        priority: 'medium',
+        notes
+      });
+
+      // Add to blockchain ledger
+      const ledgerEntry = await Ledger.addBlock(
+        'donation_received',
+        {
+          donationId: resource._id,
+          donorId: req.user.id,
+          donorName: donor.name,
+          resourceName: resource.name,
+          resourceType: resource.type,
+          quantity: resource.quantity,
+          unit: resource.unit,
+          totalValue: resource.totalValue,
+          timestamp: new Date()
+        },
+        req.user.id,
+        `Donation received: ${quantity} ${unit} of ${name} from ${donor.name}`
+      );
+
+      return { resource, ledgerEntry };
+    });
 
     res.status(201).json({
       success: true,
@@ -259,7 +264,7 @@ exports.getDonationById = async (req, res) => {
     }
 
     // Check if user owns this donation (unless admin)
-    if (donation.donor.toString() !== req.user.id && req.user.role !== 'admin') {
+    if (String(donation.donor) !== String(req.user.id) && req.user.role !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Access denied'

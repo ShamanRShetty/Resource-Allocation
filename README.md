@@ -6,16 +6,60 @@ Built by Team HackNet AI.
 
 ---
 
+## Run the local demo
+
+Use Node.js 24, npm, Bash, and Docker with Linux containers. Run these commands from the project root on a fresh checkout.
+
+```bash
+npm ci
+npm --prefix backend ci
+npm --prefix frontend ci
+npm run demo
+```
+
+Open `http://127.0.0.1:5173/login` on the same computer. Use the quick-login buttons to switch between the administrator, field worker, NGO and donor accounts. Sign out before switching. The local server serves the production build so offline reload works. Stop the process with Ctrl+C. The MongoDB container stays available until you run `docker stop relief-rs`.
+
+The demo creates missing accounts in `resilience_demo` on the local replica set at port 27018. It keeps existing records and generates a new signing key each time it starts. Sign in again after restarting. Use synthetic data only. The demo credentials are public and the build is for loopback use only. Build again without `VITE_DEMO` for other environments. The older `backend/seed.js` deletes collections and is unnecessary here.
+
+## Walk through one relief operation
+
+1. Sign in as an administrator. The dashboard can create staff and donor accounts. Public signup creates donors only.
+2. Open **Register**. Enter a name and needs. Phone, national ID and face capture are optional. The **Field Worker** page at `/field-worker` also records quantities, priorities and dependents. GPS requires permission. Use the duplicate review screen to resolve flagged identities.
+3. Open **Recovery**. Select a household, record the loss and requested help, and optionally attach the incident location. An NGO or administrator can add real programs to the directory, review service and district matches, and record a referral and its progress.
+4. Sign in as a donor and record a delivered contribution. Alternatively, staff can enter stock in **Logistics**. Treat donor-entered stock as a demo assertion until warehouse receipt controls are added.
+5. In **Logistics**, compare eligible needs with stock and reserve supplies for a household. Check units manually. For a shipment, select a geotagged household and enter the depot coordinates. Advance the shipment to **Out for delivery** and retain its tracking ID. Route planning uses OSRM Trip with fixed first and last stops. Check road closures and safety independently.
+6. In **Distribution**, find the household, enter its tracking ID for a shipment, verify identity, select items and confirm. Face-enrolled households require online face verification or a documented NGO/admin override. For an unenrolled household, document the manual identity check. A successful handover consumes stock, releases unused household reservations, updates eligibility and appends a ledger receipt in one transaction.
+7. Check the donor portal for the contribution and receipt. Use **Audit Ledger** to verify the hash chain or export a page of summaries. Tracking links show approximate reported positions and poll every 15 seconds. They do not provide continuous vehicle GPS.
+
+## Offline operation
+
+Sign in online first and open Distribution and Recovery before going out of coverage. The built site needs HTTPS or loopback for service workers and camera access. Distribution caches a limited lookup list of up to 500 households and 500 supplies per user for 24 hours. Offline search uses names. Newly registered households must sync before they can be selected in later workflows.
+
+Registrations, loss reports and manual handovers saved offline remain provisional. Keep the app open on reconnection with the same user signed in. It retries on reconnect and once per minute. Sync also runs on request. The client removes only acknowledged IDs. If a record fails, keep the device and browser data intact and reconcile it with a supervisor. Disconnected devices cannot see each other's pending handovers.
+
+## Development and checks
+
+- `npm test` starts or reuses local MongoDB and runs an API integration test against an isolated temporary database.
+- `npm run test:browser` builds the site and runs the Chromium workflow with a separate temporary database. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. The test blocks external requests.
+- `npm --prefix frontend run lint` checks the React project.
+- For hot reload, stop the demo, run `bash scripts/mongo.sh`, and set `MONGO_URI` and a private `JWT_SECRET` for the backend. Run `npm --prefix backend run dev` and `npm --prefix frontend run dev` in separate terminals. Vite proxies `/api` to port 5000. For offline testing use the built site. The local database URI for demo accounts is `mongodb://127.0.0.1:27018/resilience_demo?directConnection=true`.
+- Other deployments require a transaction-capable MongoDB replica set or Atlas, a private signing secret and a same-origin API proxy or appropriate `VITE_API_URL` and `FRONTEND_URL`. Configure `VITE_MAP_STYLE`, `VITE_OSRM_URL`, and optional MapTiler or Mapbox keys for approved providers. Location lookup, route generation and maps can transmit coordinates to external services.
+
+## Limits before field use
+
+- The inherited seven-day cooldown applies across all aid categories. Relief coordinators must validate that policy, scoring weights and exceptions before using them for real decisions.
+- The browser stores pending personal records locally without application-level encryption. Protect devices and establish consent, retention, account recovery and data deletion procedures. Older queues without an owner need manual reconciliation. Review legacy duplicate identifiers and stock counts before introducing unique indexes or migrating data.
+- Face matching requires independent accuracy, bias, consent and liveness evaluation. Fingerprint hardware and official program integrations are outside this implementation. Matching suggests locally recorded programs and staff still confirm referrals.
+- The ledger is a hash chain in MongoDB. It has no independent external anchor. It cannot prove physical receipt or prevent a privileged database operator from rewriting history. Audit access, donor intake, field security, duplicate review, offline conflict handling and operational load require further validation before deployment.
+
 ## The Problem
 
-In a disaster response, three things usually break down:
+Four problems recur during disaster response.
 
 - **Duplicate registrations** — the same person gets registered (and given aid) multiple times, while others get missed.
 - **Aid going to the wrong people first** — without a consistent way to rank need, the loudest or closest-to-the-depot beneficiaries get served first, not the most vulnerable.
 - **No audit trail** — donors and oversight bodies have no reliable way to verify aid actually reached who it was meant for.
 - **No connectivity in the field** — field workers registering people in disaster zones often don't have reliable internet.
-
-ResilienceHub is built around these four problems specifically, not as a generic CRUD app.
 
 ## Core Features
 
@@ -23,7 +67,7 @@ ResilienceHub is built around these four problems specifically, not as a generic
 - **Vulnerability-based prioritization** — beneficiaries get a calculated vulnerability score (0–100) that maps to a priority level (Critical / High / Medium / Low), so aid distribution can be ranked by need instead of order of arrival.
 - **Blockchain-style audit ledger** — every aid distribution is written to an append-only ledger where each entry is cryptographically hashed and linked to the previous entry (a hash chain), so tampering with a past record breaks the chain and is detectable.
 - **Offline-first field registration (PWA)** — field workers can register beneficiaries and log aid distribution with no connectivity. Data queues locally (IndexedDB) and syncs to the server once a connection is available, with duplicate protection via offline device IDs.
-- **Live logistics tracking** — delivery tracking with map views (Leaflet / Mapbox GL) for aid shipments in transit.
+- **Delivery tracking** — recorded dispatch stages and MapLibre views of approximate positions.
 - **Role-based access** — four roles with different permissions: `field_worker`, `ngo`, `admin`, `donor`.
 - **Donor portal** — lets donors see how their contributions were used, backed by the same ledger data.
 
@@ -35,7 +79,7 @@ ResilienceHub is built around these four problems specifically, not as a generic
 - React Router
 - Leaflet / React-Leaflet + Mapbox GL (maps)
 - Recharts (dashboards/analytics)
-- Socket.IO client (real-time updates)
+- Periodic refresh for tracking and priority maps
 - `idb` (IndexedDB wrapper for offline storage)
 - Turf.js (geospatial calculations)
 - Fuzzball (fuzzy string matching, used in dedupe logic)
@@ -46,7 +90,7 @@ ResilienceHub is built around these four problems specifically, not as a generic
 - JWT authentication + bcrypt password hashing
 - `face-api.js` + TensorFlow.js (`tfjs-core`, `tfjs-backend-webgl`) — biometric face matching
 - `canvas` + `sharp` — image processing for face recognition pipeline
-- Redis + Bull — background job queue for processing the offline sync queue
+- Direct per-record sync with MongoDB transactions
 - Multer — file/image uploads
 - Node `crypto` — hash chain generation for the ledger
 
@@ -89,60 +133,8 @@ All routes are mounted under `/api`:
 | `/api/tracking` | Delivery tracking |
 | `/api/sync` | Offline sync queue processing |
 | `/api/donor` | Donor-facing views |
+| `/api/recovery` | Loss reports, programs and referrals |
 | `/api/health` | Health check |
-
-## Getting Started
-
-### Prerequisites
-- Node.js 18+
-- MongoDB (local or Atlas)
-- Redis (for the background sync queue)
-
-### Backend
-
-```bash
-cd backend
-npm install
-cp .env.example .env   # then fill in MONGO_URI, JWT_SECRET, MAPBOX_API_KEY, Redis config
-npm run dev             # nodemon
-```
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-cp .env.example .env   # fill in VITE_API_URL and VITE_MAPBOX_API_KEY
-npm run dev
-```
-
-### Environment Variables
-
-**Backend (`backend/.env`)**
-| Variable | Purpose |
-|---|---|
-| `MONGO_URI` | MongoDB connection string |
-| `JWT_SECRET` | Secret for signing auth tokens — generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
-| `JWT_EXPIRE` | Token lifetime (e.g. `7d`) |
-| `REDIS_HOST` / `REDIS_PORT` | Redis connection for Bull queue |
-| `MAPBOX_API_KEY` | Mapbox API key |
-
-**Frontend (`frontend/.env`)**
-| Variable | Purpose |
-|---|---|
-| `VITE_API_URL` | Backend API base URL |
-| `VITE_MAPBOX_API_KEY` | Mapbox API key |
-| `VITE_APP_NAME` | Display name |
-| `VITE_DEBUG` | Debug mode toggle |
-
-## Roles
-
-| Role | Access |
-|---|---|
-| `field_worker` | Registers beneficiaries, logs aid distribution (default role) |
-| `ngo` | Manages operations, views logistics/tracking |
-| `admin` | Full system access |
-| `donor` | Views donor portal, contribution tracking |
 
 ## License
 

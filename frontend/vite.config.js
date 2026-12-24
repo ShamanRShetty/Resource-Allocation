@@ -11,7 +11,7 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
-    open: true,
+    open: false,
     cors: true,
     proxy: {
       '/api': {
@@ -19,12 +19,6 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
-    },
-    hmr: {
-      host: 'localhost',
-      port: 5173,
-      protocol: 'ws',
-      clientPort: 5173,   // ← Forces browser to connect to correct WS port
     },
   },
 

@@ -40,7 +40,7 @@ const AidLogSchema = new mongoose.Schema({
     },
     itemType: {
       type: String,
-      enum: ['food', 'water', 'shelter', 'medicine', 'clothing', 'hygiene', 'cash', 'other'],
+      enum: ['food', 'water', 'shelter', 'medicine', 'clothing', 'hygiene', 'equipment', 'cash', 'other'],
       required: true
     },
     itemName: String, // e.g., "Rice", "Water Bottles", "Blanket"
@@ -158,8 +158,10 @@ const AidLogSchema = new mongoose.Schema({
   // OFFLINE SYNC METADATA
   // ========================================
   
+  trackingId: String,
   offlineId: {
     type: String,
+    unique: true,
     sparse: true
   },
   
@@ -247,7 +249,7 @@ AidLogSchema.methods.isBlockchainVerified = function() {
  * Get aid distribution statistics
  */
 AidLogSchema.statics.getStatistics = async function(startDate, endDate) {
-  const match = {};
+  const match = { status: 'completed' };
   if (startDate || endDate) {
     match.distributionDate = {};
     if (startDate) match.distributionDate.$gte = new Date(startDate);
@@ -282,6 +284,7 @@ AidLogSchema.statics.getStatistics = async function(startDate, endDate) {
  */
 AidLogSchema.statics.getDistributionByType = async function() {
   return await this.aggregate([
+    { $match: { status: 'completed' } },
     { $unwind: '$items' },
     {
       $group: {

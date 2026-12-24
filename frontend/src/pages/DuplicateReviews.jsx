@@ -1,15 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import { useAuth } from '../App';
+import React, { useCallback, useState, useEffect } from 'react';
+import { useAuth } from '../utils/authContext';
 import {
   Users, AlertCircle, CheckCircle, Clock, ShieldAlert,
   ChevronRight, ArrowLeft, Check, X, Loader, ExternalLink
 } from 'lucide-react';
 import axios from 'axios';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 const DuplicateReviews = () => {
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -21,11 +21,7 @@ const DuplicateReviews = () => {
   const [confirmDecision, setConfirmDecision] = useState(null); // 'cleared' | 'duplicate'
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    loadReviews();
-  }, []);
-
-  const loadReviews = async () => {
+  const loadReviews = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -39,7 +35,9 @@ const DuplicateReviews = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
+  useEffect(() => { loadReviews(); }, [loadReviews]);
+
 
   const handleOpenReview = (rev) => {
     setSelectedReview(rev);
@@ -59,7 +57,7 @@ const DuplicateReviews = () => {
     setActionSuccess(null);
 
     try {
-      const response = await axios.put(
+      await axios.put(
         `${API_URL}/beneficiaries/${selectedReview._id}/review`,
         {
           decision,

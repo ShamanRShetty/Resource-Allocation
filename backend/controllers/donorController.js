@@ -37,12 +37,12 @@ exports.getDonorStats = async (req, res) => {
       { $sort: { totalValue: -1 } }
     ]);
 
-    const aidLogs = await AidLog.find({ donor: donorId })
-      .populate('beneficiary', 'name address')
-      .sort({ distributionDate: -1 })
-      .limit(50);
-
-    const uniqueBeneficiaries = await AidLog.distinct('beneficiary', { donor: donorId });
+    const ids = resources.map(resource => resource._id);
+    const query = { 'items.resourceId': { $in: ids }, status: 'completed' };
+    const aidLogs = await AidLog.find(query).select('items transactionHash distributionDate ledgerEntry trackingId')
+      .populate('ledgerEntry', 'blockNumber hash timestamp').sort('-distributionDate').limit(50);
+    const uniqueBeneficiaries = await AidLog.distinct('beneficiary', query);
+    const owned = new Set(ids.map(String));
 
     const recentDonations = await Resource.find({ donor: donorId })
       .sort({ donationDate: -1 })
@@ -59,7 +59,10 @@ exports.getDonorStats = async (req, res) => {
         resourcesProvided: resources.length,
         byType
       },
-      recentAidDistributions: aidLogs,
+      recentAidDistributions: aidLogs.map(log => ({
+        distributionDate: log.distributionDate, trackingId: log.trackingId, transactionHash: log.transactionHash,
+        ledgerEntry: log.ledgerEntry, items: log.items.filter(i => owned.has(String(i.resourceId)))
+      })),
       recentDonations
     });
 
@@ -91,7 +94,7 @@ exports.trackDonation = async (req, res) => {
       });
     }
 
-    if (resource.donor?.toString() !== req.user.id) {
+    if (resource.donor?.toString() !== String(req.user.id)) {
       return res.status(403).json({
         success: false,
         message: 'You do not have access to this resource'
@@ -99,9 +102,9 @@ exports.trackDonation = async (req, res) => {
     }
 
     const aidLogs = await AidLog.find({
-      'items.resourceId': resourceId
+      status: 'completed', 'items.resourceId': resourceId
     })
-    .populate('beneficiary', 'name age address location')
+    .populate('beneficiary', 'address.district')
     .populate('distributedBy', 'name organization')
     .populate('ledgerEntry')
     .sort({ distributionDate: -1 });
@@ -164,7 +167,9 @@ exports.getImpact = async (req, res) => {
     if (startDate) dateQuery.$gte = new Date(startDate);
     if (endDate) dateQuery.$lte = new Date(endDate);
 
-    const aidQuery = { donor: donorId };
+    const ids = await Resource.distinct('_id', { donor: donorId });
+    const owned = new Set(ids.map(String));
+    const aidQuery = { status: 'completed', 'items.resourceId': { $in: ids } };
     if (Object.keys(dateQuery).length > 0) {
       aidQuery.distributionDate = dateQuery;
     }
@@ -187,9 +192,11 @@ exports.getImpact = async (req, res) => {
       }
 
       totalFamiliesHelped += log.beneficiary?.familySize || 1;
-      totalValue += log.totalValue || 0;
+
 
       log.items.forEach(item => {
+        if (!owned.has(String(item.resourceId))) return;
+        totalValue += item.quantity * (item.estimatedValue || 0);
         if (!itemTypeDistribution[item.itemType]) {
           itemTypeDistribution[item.itemType] = {
             count: 0,
@@ -203,6 +210,10 @@ exports.getImpact = async (req, res) => {
 
     const geographicData = await AidLog.aggregate([
       { $match: aidQuery },
+      { $set: { totalValue: { $sum: { $map: {
+        input: { $filter: { input: '$items', as: 'item', cond: { $in: ['$$item.resourceId', ids] } } },
+        as: 'item', in: { $multiply: ['$$item.quantity', '$$item.estimatedValue'] }
+      } } } } },
       {
         $lookup: {
           from: 'beneficiaries',
@@ -224,6 +235,10 @@ exports.getImpact = async (req, res) => {
 
     const timeline = await AidLog.aggregate([
       { $match: aidQuery },
+      { $set: { totalValue: { $sum: { $map: {
+        input: { $filter: { input: '$items', as: 'item', cond: { $in: ['$$item.resourceId', ids] } } },
+        as: 'item', in: { $multiply: ['$$item.quantity', '$$item.estimatedValue'] }
+      } } } } },
       {
         $group: {
           _id: {
@@ -275,7 +290,7 @@ exports.verifyTransaction = async (req, res) => {
     const { transactionHash } = req.params;
 
     const aidLog = await AidLog.findOne({ transactionHash })
-      .populate('beneficiary', 'name address')
+      .populate('beneficiary', 'address.district')
       .populate('distributedBy', 'name organization')
       .populate('ledgerEntry');
 
@@ -297,11 +312,10 @@ exports.verifyTransaction = async (req, res) => {
       success: true,
       transaction: {
         hash: transactionHash,
-        beneficiary: aidLog.beneficiarySnapshot?.name || aidLog.beneficiary?.name,
         items: aidLog.items,
         totalValue: aidLog.totalValue,
         date: aidLog.distributionDate,
-        distributor: aidLog.distributedBy?.name,
+
         organization: aidLog.distributedBy?.organization,
         verificationMethod: aidLog.verificationMethod,
         status: aidLog.status
@@ -313,7 +327,17 @@ exports.verifyTransaction = async (req, res) => {
         timestamp: ledgerEntry?.timestamp,
         verification: blockchainVerification
       },
-      verified: blockchainVerification?.valid && aidLog.status === 'completed'
+      verified: Boolean(blockchainVerification?.valid && ledgerEntry.hash === transactionHash &&
+        ledgerEntry.transactionType === 'aid_distribution' &&
+        String(ledgerEntry.data.aidLogId) === aidLog.id &&
+        String(ledgerEntry.data.beneficiaryId) === String(aidLog.beneficiary?._id) &&
+        ledgerEntry.data.totalValue === aidLog.totalValue &&
+        ledgerEntry.data.items?.length === aidLog.items.length &&
+        aidLog.items.every((item, i) => {
+          const issued = ledgerEntry.data.items[i];
+          return issued.type === item.itemType && issued.quantity === item.quantity &&
+            (!issued.resourceId || String(issued.resourceId) === String(item.resourceId));
+        }) && aidLog.status === 'completed')
     });
 
   } catch (error) {
@@ -342,9 +366,9 @@ exports.getSupplyChain = async (req, res) => {
 
     for (const resource of resources) {
       const distributions = await AidLog.find({
-        'items.resourceId': resource._id
+        status: 'completed', 'items.resourceId': resource._id
       })
-      .populate('beneficiary', 'name address')
+      .populate('beneficiary', 'address.district')
       .populate('distributedBy', 'name')
       .select('distributionDate items beneficiary distributedBy distributionSite');
 
@@ -367,7 +391,7 @@ exports.getSupplyChain = async (req, res) => {
             stage: 'Distributed',
             date: dist.distributionDate,
             location: dist.distributionSite || dist.beneficiary?.address?.district,
-            beneficiary: dist.beneficiary?.name,
+
             distributor: dist.distributedBy?.name,
             quantity: dist.items.find(i => i.resourceId?.toString() === resource._id.toString())?.quantity
           }))

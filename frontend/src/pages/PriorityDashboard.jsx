@@ -8,8 +8,8 @@
  * - Real-time alerts for escalations
  */
 
-import React, { useState, useEffect, useRef } from 'react';
-import { useAuth } from '../App';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
+import { useAuth } from '../utils/authContext';
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { formatDistanceToNow } from 'date-fns';
@@ -18,7 +18,7 @@ import {
   RefreshCw, Filter, Download, Bell
 } from 'lucide-react';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 
 const PriorityDashboard = () => {
@@ -37,75 +37,27 @@ const PriorityDashboard = () => {
   const map = useRef(null);
   const markersRef = useRef([]);
   
-  // Load dashboard data
+  const [mapReady, setMapReady] = useState(false);
+  const hasDashboard = Boolean(dashboard);
   useEffect(() => {
-    loadDashboard();
-    
-    // Auto-refresh every 30 seconds
-    let interval;
-    if (autoRefresh) {
-      interval = setInterval(loadDashboard, 30000);
-    }
-    
+    if (!mapContainer.current || !hasDashboard) return;
+    const key = import.meta.env.VITE_MAPTILER_KEY;
+    const style = import.meta.env.VITE_MAP_STYLE || (key
+      ? `https://api.maptiler.com/maps/streets/style.json?key=${key}`
+      : 'https://demotiles.maplibre.org/style.json');
+    const instance = new maplibregl.Map({ container: mapContainer.current, style, center: [78.9629, 20.5937], zoom: 4.8 });
+    map.current = instance;
+    instance.addControl(new maplibregl.NavigationControl(), 'top-right');
+    instance.on('load', () => setMapReady(true));
     return () => {
-      if (interval) clearInterval(interval);
+      instance.remove();
+      map.current = null;
+      setMapReady(false);
     };
-  }, [autoRefresh]);
-  
-  // Load map data when priority filter changes
+  }, [hasDashboard]);
+
   useEffect(() => {
-    loadMapData();
-  }, [selectedPriority]);
-  
-  // Initialize map
-    // MAP INITIALIZATION — FINAL WORKING VERSION
-    // MAP INITIALIZATION — PURE JAVASCRIPT (NO TS!)
-    // MAP INITIALIZATION — PURE JS, NO ERRORS
-  useEffect(() => {
-    if (!mapContainer.current || map.current || !dashboard) return;
-
-    const initMap = () => {
-      if (!mapContainer.current) return;
-
-      const key = import.meta.env.VITE_MAPTILER_KEY;
-      if (!key) {
-        console.error("Missing VITE_MAPTILER_KEY in .env");
-        setError("Map key missing");
-        return;
-      }
-
-      map.current = new maplibregl.Map({
-        container: mapContainer.current,  // ← no !
-        style: `https://api.maptiler.com/maps/streets/style.json?key=${key}`,
-        center: [78.9629, 20.5937],
-        zoom: 4.8
-      });
-
-      map.current.addControl(new maplibregl.NavigationControl(), 'top-right');
-
-      map.current.on('load', () => {
-        map.current.resize();
-      });
-
-      console.log("Map initialized");
-    };
-
-    const timer = setTimeout(initMap, 200);
-
-    return () => {
-      clearTimeout(timer);
-      if (map.current) {
-        map.current.remove();
-        map.current = null;
-      }
-    };
-  }, [dashboard]);
-  // Update map markers when data changes
-    // MARKER UPDATE — FINAL VERSION
-    // MARKER UPDATE — PURE JS, NO !
-  useEffect(() => {
-    if (!map.current || !map.current.isStyleLoaded() || mapData.length === 0) return;
-
+    if (!map.current || !mapReady) return;
     // Clear old markers
     markersRef.current.forEach(marker => marker.remove());
     markersRef.current = [];
@@ -113,7 +65,7 @@ const PriorityDashboard = () => {
     const bounds = new maplibregl.LngLatBounds();
 
     mapData.forEach(ben => {
-      if (!ben.location?.coordinates || ben.location.coordinates[0] === 0) return;
+      if (ben.location?.coordinates?.length !== 2) return;
 
       const [lng, lat] = ben.location.coordinates;
 
@@ -129,16 +81,7 @@ const PriorityDashboard = () => {
       `;
 
       const popup = new maplibregl.Popup({ offset: 15 })
-        .setHTML(`
-          <div style="padding:10px; min-width:180px; font-family:system-ui;">
-            <strong>${ben.name}</strong><br>
-            <span style="color:${getColorForPriority(ben.priorityColor)}; font-weight:bold;">
-              ${ben.priorityLevel} Priority
-            </span><br>
-            Score: <strong>${ben.vulnerabilityScore}</strong>/100<br>
-            ETA: ${formatETA(ben.estimatedDelivery)}
-          </div>
-        `);
+        .setText(`${ben.name} · ${ben.priorityLevel} priority · ${ben.vulnerabilityScore}/100 · ETA ${formatETA(ben.estimatedDelivery)}`);
 
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([lng, lat])
@@ -156,9 +99,9 @@ const PriorityDashboard = () => {
         duration: 1200
       });
     }
-  }, [mapData]);
+  }, [mapData, mapReady]);
   
-  const loadDashboard = async () => {
+  const loadDashboard = useCallback(async () => {
     try {
       const response = await fetch(`${API_URL}/priority/dashboard`, {
         headers: { 'Authorization': `Bearer ${token}` }
@@ -175,9 +118,10 @@ const PriorityDashboard = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
+
   
-  const loadMapData = async () => {
+  const loadMapData = useCallback(async () => {
     try {
       const url = selectedPriority
         ? `${API_URL}/priority/map-data?priorityLevel=${selectedPriority}`
@@ -194,65 +138,17 @@ const PriorityDashboard = () => {
     } catch (err) {
       console.error('Map data error:', err);
     }
-  };
+  }, [token, selectedPriority]);
+
   
-  const updateMapMarkers = () => {
-    // Clear existing markers
-    markersRef.current.forEach(marker => marker.remove());
-    markersRef.current = [];
-    
-    // Add new markers
-    mapData.forEach(ben => {
-      if (!ben.location?.coordinates || ben.location.coordinates[0] === 0) return;
-      
-      const [lng, lat] = ben.location.coordinates;
-      
-      // Create custom marker element
-      const el = document.createElement('div');
-      el.className = 'custom-marker';
-      el.style.cssText = `
-        width: 20px;
-        height: 20px;
-        border-radius: 50%;
-        background-color: ${getColorForPriority(ben.priorityColor)};
-        border: 3px solid white;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.3);
-        cursor: pointer;
-      `;
-      
-      // Create popup
-      const popup = new maplibregl.Popup({ offset: 25 })
-        .setHTML(`
-          <div style="padding: 8px;">
-            <strong>${ben.name}</strong><br/>
-            <span style="color: ${getColorForPriority(ben.priorityColor)};">
-              ${ben.priorityLevel} Priority
-            </span><br/>
-            <span style="font-size: 12px;">Score: ${ben.vulnerabilityScore}/100</span><br/>
-            <span style="font-size: 12px;">ETA: ${formatETA(ben.estimatedDelivery)}</span>
-          </div>
-        `);
-      
-      const marker = new maplibregl.Marker(el)
-  .setLngLat([lng, lat])
-  .setPopup(popup)
-  .addTo(map.current);
-      
-      markersRef.current.push(marker);
-    });
-    
-    // Fit map to markers
-    if (mapData.length > 0) {
-      const bounds = new maplibregl.LngLatBounds();
-      mapData.forEach(ben => {
-        if (ben.location?.coordinates && ben.location.coordinates[0] !== 0) {
-          bounds.extend(ben.location.coordinates);
-        }
-      });
-      map.current.fitBounds(bounds, { padding: 50, maxZoom: 10 });
-    }
-  };
-  
+  useEffect(() => {
+    const refresh = () => { loadDashboard(); loadMapData(); };
+    refresh();
+    if (!autoRefresh) return;
+    const timer = setInterval(refresh, 30000);
+    return () => clearInterval(timer);
+  }, [autoRefresh, loadDashboard, loadMapData]);
+
   const getColorForPriority = (color) => {
     const colors = {
       red: '#ef4444',
@@ -271,21 +167,6 @@ const PriorityDashboard = () => {
     if (eta < now) return '⚠️ OVERDUE';
     
     return formatDistanceToNow(eta, { addSuffix: true });
-  };
-  
-  const formatCountdown = (date) => {
-    if (!date) return '--:--:--';
-    const eta = new Date(date);
-    const now = new Date();
-    const diff = eta - now;
-    
-    if (diff < 0) return 'OVERDUE';
-    
-    const hours = Math.floor(diff / (1000 * 60 * 60));
-    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-    const seconds = Math.floor((diff % (1000 * 60)) / 1000);
-    
-    return `${hours}h ${minutes}m ${seconds}s`;
   };
   
   const triggerManualUpdate = async () => {

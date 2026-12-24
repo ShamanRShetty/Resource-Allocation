@@ -1,4 +1,9 @@
 {
+  "scripts": {
+    "demo": "bash scripts/demo.sh",
+    "test:browser": "bash scripts/mongo.sh && npm --prefix frontend run build && node backend/test/browser.cjs",
+    "test": "bash scripts/mongo.sh && npm --prefix backend test"
+  },
   "dependencies": {
     "@maplibre/maplibre-gl-directions": "^0.9.0",
     "axios": "^1.13.2",

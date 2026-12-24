@@ -9,7 +9,7 @@ import axios from 'axios';
 import { getStoredAuth, clearAuth } from './auth';
 
 // API base URL from environment variable
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 // Create Axios instance with default config
 const api = axios.create({
@@ -64,7 +64,7 @@ api.interceptors.response.use(
     }
     
     // Network error (offline)
-    if (!error.response && error.message === 'Network Error') {
+    if (!error.response && error.request) {
       console.log('[API] Network error - likely offline');
       error.offline = true;
     }

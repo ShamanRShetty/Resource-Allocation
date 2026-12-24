@@ -13,6 +13,7 @@
 const AidLog = require('../models/AidLog');
 const Beneficiary = require('../models/Beneficiary');
 const Resource = require('../models/Resource');
+const Delivery = require('../models/DeliveryTracking');
 const Ledger = require('../models/Ledger');
 const { compareFaces } = require('../utils/biometric');
 
@@ -21,8 +22,10 @@ const { compareFaces } = require('../utils/biometric');
  * @desc    Distribute aid to beneficiary
  * @access  Private (Field Worker, NGO, Admin)
  */
-exports.distribute = async (req, res) => {
-  try {
+const { validCapture, reject, point, transaction, endpoint } = require('../utils/relief');
+
+async function distribute(req) {
+  return transaction(async () => {
     const {
       beneficiaryId,
       items, // Array of { resourceId, itemType, itemName, quantity, unit, estimatedValue }
@@ -34,48 +37,29 @@ exports.distribute = async (req, res) => {
     } = req.body;
 
     // Validate required fields
-    if (!beneficiaryId || !items || items.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Beneficiary ID and items are required'
-      });
+    if (typeof beneficiaryId !== 'string' || !beneficiaryId || !Array.isArray(items) || items.length === 0) {
+      reject(400, 'Beneficiary ID and items are required');
     }
     
 
     // Find beneficiary
     const beneficiary = await Beneficiary.findById(beneficiaryId);
     if (!beneficiary) {
-      return res.status(404).json({
-        success: false,
-        message: 'Beneficiary not found'
-      });
+      reject(404, 'Beneficiary not found');
     }
 
     // Check if beneficiary is eligible for aid
     if (!beneficiary.isEligibleForAid()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Beneficiary is not eligible for aid at this time',
-        lastAidDate: beneficiary.lastAidDate,
-        reason: 'Must wait 7 days between aid distributions'
-      });
+      reject(400, 'Beneficiary is not eligible for aid at this time');
     }
 
     // Check duplicate review status: pending or duplicate blocks aid with 409
     if (beneficiary.duplicateReview?.status === 'pending') {
-      return res.status(409).json({
-        success: false,
-        message: 'Aid distribution blocked: Beneficiary has a pending duplicate review due to a face match.',
-        duplicateReview: beneficiary.duplicateReview
-      });
+      reject(409, 'Aid distribution blocked: Beneficiary has a pending duplicate review due to an identity match.');
     }
 
     if (beneficiary.duplicateReview?.status === 'duplicate') {
-      return res.status(409).json({
-        success: false,
-        message: 'Aid distribution blocked: Beneficiary has been identified as a duplicate.',
-        duplicateReview: beneficiary.duplicateReview
-      });
+      reject(409, 'Aid distribution blocked: Beneficiary has been identified as a duplicate.');
     }
 
     // Biometric verification if provided
@@ -90,34 +74,22 @@ exports.distribute = async (req, res) => {
 
     if (hasEnrolledFace) {
       if (!verificationMethod) {
-        return res.status(400).json({
-          success: false,
-          message: 'Verification method is required for an enrolled beneficiary'
-        });
+        reject(400, 'Verification method is required for an enrolled beneficiary');
       }
 
       if (!['biometric', 'face', 'manual'].includes(verificationMethod)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid verification method for face-enrolled beneficiary'
-        });
+        reject(400, 'Invalid verification method for face-enrolled beneficiary');
       }
 
       if (verificationMethod === 'manual') {
         // Enforce role restriction: only ngo and admin can manually override
         if (!['ngo', 'admin'].includes(req.user.role)) {
-          return res.status(403).json({
-            success: false,
-            message: 'Field workers cannot manually override verification for enrolled beneficiaries'
-          });
+          reject(403, 'Field workers cannot manually override verification for enrolled beneficiaries');
         }
 
         // Reason must be at least 10 characters
         if (!notes || typeof notes !== 'string' || notes.trim().length < 10) {
-          return res.status(400).json({
-            success: false,
-            message: 'Manual verification reason required (min 10 characters)'
-          });
+          reject(400, 'Manual verification reason required (min 10 characters)');
         }
 
         actualVerificationMethod = 'manual';
@@ -131,11 +103,8 @@ exports.distribute = async (req, res) => {
     }
 
     if (verificationMethod === 'biometric' || verificationMethod === 'face') {
-      if (!biometricData) {
-        return res.status(400).json({
-          success: false,
-          message: 'Biometric face data is required for face verification'
-        });
+      if (!validCapture(biometricData)) {
+        reject(400, 'Biometric face data is required for face verification');
       }
 
       // Check if beneficiary has stored embedding or image
@@ -144,10 +113,7 @@ exports.distribute = async (req, res) => {
         : beneficiary.biometric?.faceImagePath;
 
       if (!storedData) {
-        return res.status(400).json({
-          success: false,
-          message: 'No biometric data registered for this beneficiary'
-        });
+        reject(400, 'No biometric data registered for this beneficiary');
       }
 
       const verificationResult = await compareFaces(storedData, biometricData);
@@ -160,12 +126,7 @@ exports.distribute = async (req, res) => {
       };
 
       if (!verificationResult.match) {
-        return res.status(400).json({
-          success: false,
-          message: 'Biometric verification failed: Face does not match registered beneficiary',
-          confidence: verificationResult.confidence,
-          distance: verificationResult.distance
-        });
+        reject(400, 'Biometric verification failed: Face does not match registered beneficiary');
       }
 
       actualVerificationMethod = 'face';
@@ -175,16 +136,34 @@ exports.distribute = async (req, res) => {
     }
 
     // Update resource inventory
+    if (!['face','manual'].includes(actualVerificationMethod) ||
+        (actualVerificationMethod === 'manual' && (typeof notes !== 'string' || !notes.trim()))) {
+      reject(400, 'Face verification or a manual verification reason is required');
+    }
+    const issued = [];
     for (const item of items) {
-      if (item.resourceId) {
-        const resource = await Resource.findById(item.resourceId);
-        if (resource) {
-          await resource.recordDistribution(item.quantity);
-        }
-      }
+      if (!item?.resourceId || !Number.isFinite(item.quantity) || item.quantity <= 0) reject(400, 'Invalid stock item');
+      const resource = await Resource.findById(item.resourceId);
+      if (!resource) reject(404, 'Resource not found');
+      await resource.recordDistribution(item.quantity, beneficiaryId);
+      issued.push({ resourceId: resource._id, itemType: resource.type, itemName: resource.name,
+        quantity: item.quantity, unit: resource.unit, estimatedValue: resource.unitValue });
     }
 
-    // Create beneficiary snapshot
+    // Eligibility covers a whole handover, so do not strand uncollected reservations.
+    const remaining = await Resource.find({ 'reservations.beneficiary': beneficiaryId });
+    for (const resource of remaining) {
+      resource.releaseHousehold(beneficiaryId);
+      await resource.save();
+    }
+    let trackingId;
+    if (req.body.trackingId) {
+      trackingId = String(req.body.trackingId).trim();
+      const delivery = await Delivery.findOne({ trackingId, beneficiary: beneficiaryId, status: 'OUT_FOR_DELIVERY' });
+      if (!delivery) reject(409, 'Check delivery ID, recipient and dispatch status');
+      delivery.items = issued;
+      await delivery.updateStatus('DELIVERED', delivery.destination.coordinates, 'Verified handover', req.user.id);
+    }
     const beneficiarySnapshot = {
       name: beneficiary.name,
       nationalId: beneficiary.nationalId,
@@ -192,22 +171,14 @@ exports.distribute = async (req, res) => {
     };
 
     // Parse distribution location
-    let parsedLocation = null;
-    if (distributionLocation?.latitude && distributionLocation?.longitude) {
-      parsedLocation = {
-        type: 'Point',
-        coordinates: [
-          parseFloat(distributionLocation.longitude),
-          parseFloat(distributionLocation.latitude)
-        ]
-      };
-    }
-
-    // Create aid log
+    const parsedLocation = point(distributionLocation?.latitude, distributionLocation?.longitude) || null;
     const aidLog = await AidLog.create({
       beneficiary: beneficiaryId,
       beneficiarySnapshot,
-      items,
+      items: issued,
+      trackingId,
+      offlineId: req.body.offlineId,
+      createdOffline: !!req.fromQueue,
       distributedBy: req.user.id,
       distributionDate: new Date(),
       distributionLocation: parsedLocation,
@@ -220,22 +191,23 @@ exports.distribute = async (req, res) => {
 
     // Update beneficiary aid tracking
     beneficiary.recordAidReceived();
-    await beneficiary.save();
+    await beneficiary.updateVulnerabilityScore();
 
     // Add to blockchain ledger
     const ledgerEntry = await Ledger.addBlock(
       'aid_distribution',
       {
         aidLogId: aidLog._id,
+        trackingId,
         beneficiaryId: beneficiary._id,
-        beneficiaryName: beneficiary.name,
-        items: items.map(i => ({ type: i.itemType, quantity: i.quantity })),
+
+        items: issued.map(i => ({ resourceId: i.resourceId, type: i.itemType, quantity: i.quantity })),
         totalValue: aidLog.totalValue,
         distributedBy: req.user.id,
         timestamp: new Date()
       },
       req.user.id,
-      `Aid distributed to ${beneficiary.name}`
+      'Aid distributed'
     );
 
     // Link ledger entry to aid log
@@ -243,7 +215,7 @@ exports.distribute = async (req, res) => {
     aidLog.transactionHash = ledgerEntry.hash;
     await aidLog.save();
 
-    res.status(201).json({
+    return {
       success: true,
       message: 'Aid distributed successfully',
       aidLog,
@@ -253,17 +225,11 @@ exports.distribute = async (req, res) => {
         name: beneficiary.name,
         aidCount: beneficiary.aidCount
       }
-    });
-
-  } catch (error) {
-    console.error('Distribute aid error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error distributing aid',
-      error: error.message
-    });
-  }
-};
+    };
+  });
+}
+exports.distributeRecord = distribute;
+exports.distribute = endpoint(distribute);
 
 /**
  * @route   POST /api/aid/verify-biometric
@@ -274,7 +240,7 @@ exports.verifyBiometric = async (req, res) => {
   try {
     const { beneficiaryId, faceImageData } = req.body;
 
-    if (!beneficiaryId || !faceImageData) {
+    if (!beneficiaryId || !validCapture(faceImageData)) {
       return res.status(400).json({
         success: false,
         message: 'Beneficiary ID and face image data are required'
@@ -409,7 +375,7 @@ exports.getStats = async (req, res) => {
     const byType = await AidLog.getDistributionByType();
 
     // Recent distributions
-    const recentDistributions = await AidLog.find()
+    const recentDistributions = await AidLog.find({ status: 'completed' })
       .sort({ distributionDate: -1 })
       .limit(10)
       .populate('beneficiary', 'name')
@@ -417,6 +383,7 @@ exports.getStats = async (req, res) => {
 
     // Top distributors
     const topDistributors = await AidLog.aggregate([
+      { $match: { status: 'completed' } },
       {
         $group: {
           _id: '$distributedBy',
@@ -491,52 +458,33 @@ exports.getLogById = async (req, res) => {
  * @desc    Cancel/dispute aid distribution
  * @access  Private (Admin)
  */
-exports.cancelDistribution = async (req, res) => {
-  try {
-    const { reason } = req.body;
-
-    const aidLog = await AidLog.findById(req.params.id);
-    if (!aidLog) {
-      return res.status(404).json({
-        success: false,
-        message: 'Aid log not found'
-      });
-    }
-
-    // Update status
-    aidLog.status = 'cancelled';
-    aidLog.statusReason = reason;
-    await aidLog.save();
-
-    // Reverse beneficiary aid count
-    const beneficiary = await Beneficiary.findById(aidLog.beneficiary);
-    if (beneficiary) {
-      beneficiary.aidCount = Math.max(0, beneficiary.aidCount - 1);
-      await beneficiary.save();
-    }
-
-    // Restore resource inventory
-    for (const item of aidLog.items) {
-      if (item.resourceId) {
-        const resource = await Resource.findById(item.resourceId);
-        if (resource) {
-          await resource.addStock(item.quantity);
-        }
-      }
-    }
-
-    res.json({
-      success: true,
-      message: 'Aid distribution cancelled',
-      aidLog
-    });
-
-  } catch (error) {
-    console.error('Cancel distribution error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error cancelling distribution',
-      error: error.message
-    });
+exports.cancelDistribution = endpoint(req => transaction(async () => {
+  const log = await AidLog.findById(req.params.id);
+  if (!log) reject(404, 'Aid log not found');
+  if (log.status !== 'completed') reject(409, 'Distribution is not completed');
+  const reason = req.body.reason?.trim();
+  if (!reason) reject(400, 'Cancellation reason required');
+  if (log.trackingId) {
+    const delivery = await Delivery.findOne({ trackingId: log.trackingId });
+    if (delivery) await delivery.updateStatus('CANCELLED', null, 'Distribution cancelled', req.user.id);
   }
-};
+  log.status = 'cancelled';
+  log.statusReason = reason;
+  await log.save();
+  const beneficiary = await Beneficiary.findById(log.beneficiary);
+  if (!beneficiary) reject(409, 'Missing beneficiary');
+  const previous = await AidLog.findOne({ beneficiary: beneficiary.id, status: 'completed' }).sort('-distributionDate');
+  beneficiary.aidCount = Math.max(0, beneficiary.aidCount - 1);
+  beneficiary.aidReceived = !!previous;
+  beneficiary.lastAidDate = previous?.distributionDate;
+  await beneficiary.updateVulnerabilityScore();
+  for (const item of log.items) {
+    if (!item.resourceId) continue;
+    const stock = await Resource.findById(item.resourceId);
+    if (!stock || stock.distributedQuantity < item.quantity) reject(409, 'Stock reconciliation needed');
+    stock.distributedQuantity -= item.quantity;
+    await stock.save();
+  }
+  await Ledger.addBlock('system_event', { aidLogId: log._id, status: 'cancelled', reason }, req.user.id, 'Distribution cancelled');
+  return { success: true, aidLog: log };
+}), 200);

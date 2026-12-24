@@ -164,10 +164,10 @@ function normalizeName(name) {
   if (!name) return '';
   
   return name
-    .toLowerCase()
+    .normalize('NFKC').toLowerCase()
     .trim()
     .replace(/\s+/g, ' ')        // Multiple spaces to single
-    .replace(/[^a-z\s]/g, '');   // Remove non-letters
+    .replace(/[^\p{L}\p{M}\s]/gu, '');
 }
 
 /**

@@ -10,10 +10,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../App';
-import { beneficiaryAPI, aidAPI, logisticsAPI } from '../utils/api';
+import { useAuth } from '../utils/authContext';
+import api, { beneficiaryAPI, aidAPI, logisticsAPI } from '../utils/api';
 import { getSyncQueueStatus } from '../utils/indexedDB';
-import SyncButton from '../components/SyncButton';
+import SyncButton from '../components/syncButton';
 import { 
   Users, Package, Truck, TrendingUp, 
   AlertTriangle, CheckCircle, Clock, MapPin,
@@ -28,6 +28,7 @@ const Dashboard = () => {
   const { user, isOnline } = useAuth();
   
   // Data state
+  const [staffMessage, setStaffMessage] = useState('');
   const [stats, setStats] = useState(null);
   const [aidStats, setAidStats] = useState(null);
   const [inventory, setInventory] = useState(null);
@@ -50,9 +51,9 @@ const Dashboard = () => {
     try {
       // Load data in parallel
       const [beneficiaryStats, aidStatsData, inventoryData] = await Promise.all([
-        beneficiaryAPI.getStats().catch(() => ({ data: { stats: {} } })),
-        aidAPI.getStats().catch(() => ({ data: {} })),
-        logisticsAPI.getInventory().catch(() => ({ data: {} }))
+        beneficiaryAPI.getStats(),
+        aidAPI.getStats(),
+        logisticsAPI.getInventory()
       ]);
       
       setStats(beneficiaryStats.data.stats);
@@ -94,21 +95,19 @@ const Dashboard = () => {
   const statCards = [
     {
       title: 'Total Beneficiaries',
-      value: stats?.total || 0,
+      value: stats?.total ?? '—',
       icon: Users,
       color: 'bg-blue-500',
-      change: '+12%'
     },
     {
       title: 'Aid Distributions',
-      value: aidStats?.stats?.totalDistributions || 0,
+      value: aidStats ? (aidStats.stats?.totalDistributions || 0) : '—',
       icon: Package,
       color: 'bg-green-500',
-      change: '+8%'
     },
     {
       title: 'Resources Available',
-      value: inventory?.summary?.length || 0,
+      value: inventory?.summary?.length ?? '—',
       icon: Truck,
       color: 'bg-yellow-500',
       subtext: 'types in stock'
@@ -154,11 +153,34 @@ const Dashboard = () => {
         </div>
       </div>
       
+      {user.role === 'admin' && <details className="bg-white border rounded-lg p-4 mb-5">
+        <summary className="font-semibold cursor-pointer">Create a team or donor account</summary>
+        <form className="flex flex-wrap gap-2 mt-3" onSubmit={async e => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          try {
+            await api.post('/auth/staff', Object.fromEntries(new FormData(form)));
+            form.reset();
+            setStaffMessage('Account created.');
+          } catch (error) { setStaffMessage(error.response?.data.message || 'Account creation failed'); }
+        }}>
+          <input required className="input" name="name" placeholder="Full name" />
+          <input required className="input" name="email" type="email" placeholder="Email address" />
+          <input required className="input" name="password" type="password" minLength="12" autoComplete="new-password" placeholder="Initial password" />
+          <select name="role" className="input" aria-label="Account role">
+            <option value="field_worker">Field worker</option><option value="ngo">NGO</option>
+            <option value="donor">Donor</option><option value="admin">Administrator</option>
+          </select>
+          <button disabled={!isOnline} className="btn-primary">Create account</button>
+        </form>
+        <p role="status">{staffMessage}</p>
+      </details>}
+
       {/* Offline warning */}
       {!isOnline && (
         <div className="alert-warning mb-6 flex items-center">
           <AlertTriangle className="w-5 h-5 mr-2" />
-          You're viewing cached data. Some features may be limited.
+          Offline. Server totals are unavailable. Pending records are stored on this device.
         </div>
       )}
       

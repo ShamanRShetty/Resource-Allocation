@@ -39,7 +39,7 @@ exports.signup = async (req, res) => {
     }
 
     // Validate role
-    const validRoles = ['field_worker', 'ngo', 'admin', 'donor'];
+    const validRoles = req.user?.role === 'admin' ? ['field_worker', 'ngo', 'admin', 'donor'] : ['donor'];
     if (role && !validRoles.includes(role)) {
       return res.status(400).json({
         success: false,
@@ -52,7 +52,7 @@ exports.signup = async (req, res) => {
       name,
       email: email.toLowerCase(),
       password, // Will be hashed by User model pre-save hook
-      role: role || 'field_worker',
+      role: role || 'donor',
       phone,
       organization
     });

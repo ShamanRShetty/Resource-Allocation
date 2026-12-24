@@ -30,7 +30,7 @@ const { protect } = require('../middleware/auth');
 const { authorize } = require('../middleware/roleCheck');
 
 // All routes require authentication
-router.use(protect);
+router.use(protect, authorize('field_worker', 'ngo', 'admin'));
 
 // ========================================
 // AID DISTRIBUTION

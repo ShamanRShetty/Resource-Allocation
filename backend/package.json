@@ -5,6 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "test": "node --test test/relief.test.js",
     "dev": "nodemon server.js",
     "seed": "node seed.js"
   },
@@ -37,6 +38,7 @@
     "socket.io": "^4.8.1"
   },
   "devDependencies": {
-    "nodemon": "^3.1.11"
+    "nodemon": "^3.1.11",
+    "playwright-core": "^1.56.1"
   }
 }

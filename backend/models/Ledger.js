@@ -194,7 +194,7 @@ LedgerSchema.statics.createGenesisBlock = async function() {
   
   const genesisHash = crypto
     .createHash('sha256')
-    .update('1' + Date.now() + dataHash + '0' + '0')
+    .update('1' + genesisData.timestamp.getTime() + dataHash + '0' + '0')
     .digest('hex');
   
   const genesis = new this({
@@ -205,7 +205,7 @@ LedgerSchema.statics.createGenesisBlock = async function() {
     transactionType: 'system_event',
     data: genesisData,
     dataHash: dataHash,
-    timestamp: new Date(),
+    timestamp: genesisData.timestamp,
     description: 'Genesis Block - Start of ResilienceHub Ledger'
   });
   
@@ -276,6 +276,9 @@ LedgerSchema.statics.verifyChain = async function() {
     return { valid: false, message: 'Invalid genesis block', blockNumber: 1 };
   }
   
+  const genesis = await blocks[0].verify();
+  if (!genesis.valid) return { ...genesis, blockNumber: 1 };
+
   // Verify each block
   for (let i = 1; i < blocks.length; i++) {
     const currentBlock = blocks[i];

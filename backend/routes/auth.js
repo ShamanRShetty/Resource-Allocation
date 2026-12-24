@@ -38,6 +38,7 @@ const { authorize } = require('../middleware/roleCheck');
 // Register new user
 // POST /api/auth/signup
 router.post('/signup', signup);
+router.post('/staff', protect, authorize('admin'), signup);
 
 // Login
 // POST /api/auth/login

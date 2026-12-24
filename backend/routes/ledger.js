@@ -50,7 +50,7 @@ router.get('/verify/block/:blockNumber', verifyBlock);
 // ========================================
 
 // All remaining routes require authentication
-router.use(protect);
+router.use(protect, authorize('field_worker','ngo','admin'));
 
 // Get all ledger entries
 // GET /api/ledger
