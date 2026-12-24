@@ -20,6 +20,8 @@ const Logistics = () => {
   const [matches, setMatches] = useState([]);
   const [supplies, setSupplies] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
+  const [savingStock, setSavingStock] = useState(false);
   const [error, setError] = useState('');
   const [routeInfo, setRouteInfo] = useState(null);
   const [generatingRoute, setGeneratingRoute] = useState(false);
@@ -52,7 +54,7 @@ const Logistics = () => {
         map.current = null;
       }
     };
-  }, [loading]);
+  }, [loading, unavailable]);
 
   const fetchData = async () => {
     try {
@@ -61,27 +63,35 @@ const Logistics = () => {
         logisticsAPI.match(),
         logisticsAPI.getResources({ limit: 500, status: 'usable' })
       ]);
-      setBeneficiaries(households.data.beneficiaries.filter(b =>
-        b.location?.coordinates?.length === 2 && b.location.coordinates.every(Number.isFinite)));
+      const located = households.data.beneficiaries.filter(b =>
+        b.location?.coordinates?.length === 2 && b.location.coordinates.every(Number.isFinite));
+      setUnavailable(false);
+      setError('');
+      setBeneficiaries(located);
+      setSelectedBeneficiaries(ids => ids.filter(id => located.some(b => b._id === id)));
       setMatches(plan.data.matches);
       setSupplies(stock.data.resources);
       setLoading(false);
     } catch (err) {
       console.error('Error fetching data:', err);
-      setError('Failed to load data. Please try again.');
+      setUnavailable(true);
+      setRouteInfo(null);
       setLoading(false);
     }
   };
 
   async function reserve(resourceId, id, quantity, release = false) {
+    setSavingStock(true);
     try {
       setError('');
       await api.post('/logistics/allocate', { resourceId, beneficiaryIds: [id], quantityPerBeneficiary: quantity, release });
       await fetchData();
     } catch (error) { setError(error.response?.data.message || 'Reservation failed'); }
+    finally { setSavingStock(false); }
   }
 
   const handleSelectBeneficiary = (beneficiaryId) => {
+    clearMap();
     setSelectedBeneficiaries(prev => {
       if (prev.includes(beneficiaryId)) {
         return prev.filter(id => id !== beneficiaryId);
@@ -92,6 +102,7 @@ const Logistics = () => {
   };
 
   const handleSelectAll = () => {
+    clearMap();
     if (selectedBeneficiaries.length === beneficiaries.length) {
       setSelectedBeneficiaries([]);
     } else {
@@ -100,6 +111,8 @@ const Logistics = () => {
   };
 
   const clearMap = () => {
+    setRouteInfo(null);
+    if (!map.current) return;
     markersRef.current.forEach(marker => marker.remove());
     markersRef.current = [];
 
@@ -125,11 +138,10 @@ const Logistics = () => {
     if (!map.current?.isStyleLoaded()) return setError('Map is unavailable. Check connectivity.');
     setError('');
     setGeneratingRoute(true);
-    setRouteInfo(null);
     clearMap();
 
     try {
-      const selected = selectedBeneficiaries.map(id => beneficiaries.find(b => b._id === id));
+      const selected = selectedBeneficiaries.map(id => ({ ...beneficiaries.find(b => b._id === id) }));
 
       // Build coordinates for OSRM API
       // Format: lng,lat;lng,lat;lng,lat
@@ -151,6 +163,7 @@ const Logistics = () => {
       }
 
       const data = await response.json();
+      if (!map.current) return;
 
       if (!data.trips?.length || data.trips.length !== 1) throw new Error('No connected route');
       selected.forEach((stop, i) => { stop.routeIndex = data.waypoints[i].waypoint_index; });
@@ -239,6 +252,13 @@ const Logistics = () => {
     }
   };
 
+  if (unavailable) return (
+    <div className="card max-w-md mx-auto mt-8" role="alert">
+      <p>Logistics data unavailable. Refresh before making further changes.</p>
+      <button className="btn-primary mt-4" onClick={fetchData}>Retry</button>
+    </div>
+  );
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -281,6 +301,7 @@ const Logistics = () => {
                 <input
                   type="checkbox"
                   checked={selectedBeneficiaries.length === beneficiaries.length && beneficiaries.length > 0}
+                  disabled={generatingRoute}
                   onChange={handleSelectAll}
                   className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
                 />
@@ -306,6 +327,7 @@ const Logistics = () => {
                     <input
                       type="checkbox"
                       checked={selectedBeneficiaries.includes(ben._id)}
+                      disabled={generatingRoute}
                       onChange={() => handleSelectBeneficiary(ben._id)}
                       className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
                     />
@@ -329,7 +351,7 @@ const Logistics = () => {
               <button
                 title="Routing shares stop coordinates with the configured OSRM provider. Check road safety locally."
                 onClick={generateRoute}
-                disabled={selectedBeneficiaries.length < 2 || generatingRoute}
+                disabled={selectedBeneficiaries.length < 2 || generatingRoute || savingStock}
                 className={`w-full py-3 px-6 rounded-lg font-semibold text-white transition-all ${
                   selectedBeneficiaries.length < 2 || generatingRoute
                     ? 'bg-gray-400 cursor-not-allowed'
@@ -400,7 +422,7 @@ const Logistics = () => {
         </div>
 
         <Dispatch households={beneficiaries} />
-        <section className="mt-8 bg-white rounded-xl shadow p-6">
+        <fieldset disabled={savingStock || generatingRoute} className="mt-8 bg-white rounded-xl shadow p-6">
           <h2 className="text-xl font-semibold">Needs and available stock</h2>
           <p className="text-sm text-gray-600 mb-3">Eligible households in priority order. Confirm units and availability before dispatch.</p>
           {matches.map(m => <div key={m.needType} className="py-3 border-t">
@@ -424,10 +446,12 @@ const Logistics = () => {
             const form = e.currentTarget;
             const data = Object.fromEntries(new FormData(form));
             try {
+              setSavingStock(true);
               await logisticsAPI.addResource({ ...data, quantity: Number(data.quantity) });
               form.reset();
               await fetchData();
             } catch (error) { setError(error.response?.data.message || 'Could not add stock'); }
+            finally { setSavingStock(false); }
           }}>
             <input className="input" required name="name" placeholder="Supply name" />
             <select className="input" name="type" aria-label="Supply type">{['water','food','shelter','medicine','hygiene','clothing','other'].map(t => <option key={t}>{t}</option>)}</select>
@@ -435,7 +459,7 @@ const Logistics = () => {
             <input className="input" required name="unit" placeholder="Unit (e.g. litres)" />
             <button className="btn-primary">Add stock</button>
           </form>
-        </section>
+        </fieldset>
         {/* Supply Matching Section */}
         <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
           <h2 className="text-xl font-semibold text-gray-800 mb-4">

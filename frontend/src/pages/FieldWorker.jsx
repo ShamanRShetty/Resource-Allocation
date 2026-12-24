@@ -48,6 +48,7 @@ const FieldWorker = () => {
   
   // Face capture state
   const [faceImage, setFaceImage] = useState(null);
+  const [cameraLoading, setCameraLoading] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -141,36 +142,39 @@ const FieldWorker = () => {
   };
   
   // Camera functions
-  const startCamera = async () => {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ 
-      video: { facingMode: "user" }
-    });
-
-    streamRef.current = stream;
-
-    if (videoRef.current) {
-      videoRef.current.srcObject = stream;
-
-      // IMPORTANT: Wait until metadata loads, then play
-      videoRef.current.onloadedmetadata = () => {
-        videoRef.current.play().catch(err => {
-          console.error("Play() failed:", err);
-          setError("Camera loaded but cannot display preview");
-        });
-      };
+  useEffect(() => {
+    if (!showCamera) return;
+    let active = true;
+    async function openCamera() {
+      setCameraLoading(true);
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+        if (!active) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+        streamRef.current = stream;
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      } catch {
+        if (active) {
+          setError('Unable to open camera. Check camera permissions and try again.');
+          setShowCamera(false);
+        }
+      } finally {
+        if (active) setCameraLoading(false);
+      }
     }
+    openCamera();
+    return () => {
+      active = false;
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    };
+  }, [showCamera]);
 
-    setShowCamera(true);
-  } catch (err) {
-    console.error("Camera error:", err);
-    setError("Unable to access camera");
-  }
-};
-
-  
   const capturePhoto = () => {
-    if (!videoRef.current) return;
+    if (!videoRef.current?.videoWidth) return;
     
     const canvas = document.createElement('canvas');
     canvas.width = videoRef.current.videoWidth;
@@ -182,14 +186,8 @@ const FieldWorker = () => {
     stopCamera();
   };
   
-  const stopCamera = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach(track => track.stop());
-      streamRef.current = null;
-    }
-    setShowCamera(false);
-  };
-  
+  const stopCamera = () => setShowCamera(false);
+
   // Submit form
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -227,7 +225,7 @@ const FieldWorker = () => {
         const response = await beneficiaryAPI.register(beneficiaryData);
         
         if (response.data.success) {
-          setSuccess(true);
+          setSuccess('Beneficiary registered successfully!');
           if (response.data.needsReview) {
             setNeedsReviewNotice(true);
           }
@@ -238,7 +236,7 @@ const FieldWorker = () => {
       } else {
         // Offline: Save to IndexedDB queue
         await queueBeneficiary(beneficiaryData);
-        setSuccess(true);
+        setSuccess('Beneficiary queued for sync on this device.');
         resetForm();
         await loadQueuedRecords();
       }
@@ -250,7 +248,7 @@ const FieldWorker = () => {
       if (isOnline && err.offline) {
         try {
           await queueBeneficiary(beneficiaryData);
-          setSuccess(true);
+          setSuccess('Beneficiary queued for sync on this device.');
           resetForm();
           await loadQueuedRecords();
         } catch {
@@ -281,7 +279,8 @@ const FieldWorker = () => {
       notes: ''
     });
     setFaceImage(null);
-    // Keep location
+    stopCamera();
+    setLocation(null);
   };
   
   return (
@@ -321,7 +320,7 @@ const FieldWorker = () => {
       {success && (
         <div className="alert-success mb-6 flex items-center">
           <CheckCircle className="w-5 h-5 mr-2" />
-          Beneficiary {isOnline ? 'registered' : 'queued'} successfully!
+          {success}
         </div>
       )}
       
@@ -436,7 +435,7 @@ const FieldWorker = () => {
           </div>
           
           <div className="flex items-center space-x-4">
-            <button type="button" onClick={getLocation} disabled={locationLoading} className="btn-secondary">
+            <button type="button" onClick={getLocation} disabled={locationLoading || submitting} className="btn-secondary">
               {locationLoading ? <Loader className="w-4 h-4 animate-spin mr-2" /> : <MapPin className="w-4 h-4 mr-2" />}
               {locationLoading ? 'Getting Location...' : 'Get GPS Location'}
             </button>
@@ -462,7 +461,7 @@ const FieldWorker = () => {
             <div className="space-y-4">
               <video ref={videoRef} autoPlay playsInline className="w-full max-w-md mx-auto rounded-lg" />
               <div className="flex justify-center space-x-4">
-                <button type="button" onClick={capturePhoto} className="btn-primary">
+                <button type="button" disabled={cameraLoading} onClick={capturePhoto} className="btn-primary">
                   <Camera className="w-4 h-4 mr-2" />
                   Capture
                 </button>
@@ -481,7 +480,7 @@ const FieldWorker = () => {
               </button>
             </div>
           ) : (
-            <button type="button" onClick={startCamera} className="btn-secondary">
+            <button type="button" disabled={submitting} onClick={() => { setError(null); setShowCamera(true); }} className="btn-secondary">
               <Camera className="w-4 h-4 mr-2" />
               Open Camera
             </button>
@@ -554,7 +553,7 @@ const FieldWorker = () => {
         
         {/* Submit Button */}
         <div className="flex justify-end">
-          <button type="submit" disabled={submitting} className="btn-primary px-8 py-3">
+          <button type="submit" disabled={submitting || locationLoading || showCamera} className="btn-primary px-8 py-3">
             {submitting ? (
               <>
                 <Loader className="w-5 h-5 animate-spin mr-2" />

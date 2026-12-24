@@ -18,11 +18,15 @@ import {
   RefreshCw, Filter, Download, Bell
 } from 'lucide-react';
 
-const API_URL = import.meta.env.VITE_API_URL || '/api';
+import api from '../utils/api';
 
 
 const PriorityDashboard = () => {
-  const { token } = useAuth();
+  const { user } = useAuth();
+  const [updating, setUpdating] = useState(false);
+  const [updateMessage, setUpdateMessage] = useState('');
+  const [mapError, setMapError] = useState(false);
+  const mapRequest = useRef(null);
   
   // State
   const [dashboard, setDashboard] = useState(null);
@@ -103,13 +107,7 @@ const PriorityDashboard = () => {
   
   const loadDashboard = useCallback(async () => {
     try {
-      const response = await fetch(`${API_URL}/priority/dashboard`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      
-      if (!response.ok) throw new Error('Failed to load dashboard');
-      
-      const data = await response.json();
+      const { data } = await api.get('/priority/dashboard');
       setDashboard(data);
       setError(null);
     } catch (err) {
@@ -118,35 +116,36 @@ const PriorityDashboard = () => {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, []);
 
   
   const loadMapData = useCallback(async () => {
+    mapRequest.current?.abort();
+    const controller = new AbortController();
+    mapRequest.current = controller;
     try {
-      const url = selectedPriority
-        ? `${API_URL}/priority/map-data?priorityLevel=${selectedPriority}`
-        : `${API_URL}/priority/map-data`;
-      
-      const response = await fetch(url, {
-        headers: { 'Authorization': `Bearer ${token}` }
+      const { data } = await api.get('/priority/map-data', {
+        params: { priorityLevel: selectedPriority },
+        signal: controller.signal
       });
-      
-      if (!response.ok) throw new Error('Failed to load map data');
-      
-      const data = await response.json();
-      setMapData(data.beneficiaries || []);
-    } catch (err) {
-      console.error('Map data error:', err);
+      if (controller.signal.aborted) return;
+      setMapError(false);
+      setMapData(data.beneficiaries);
+    } catch {
+      if (controller.signal.aborted) return;
+      setMapData([]);
+      setMapError(true);
     }
-  }, [token, selectedPriority]);
+  }, [selectedPriority]);
 
-  
   useEffect(() => {
     const refresh = () => { loadDashboard(); loadMapData(); };
     refresh();
-    if (!autoRefresh) return;
-    const timer = setInterval(refresh, 30000);
-    return () => clearInterval(timer);
+    const timer = autoRefresh && setInterval(refresh, 30000);
+    return () => {
+      clearInterval(timer);
+      mapRequest.current?.abort();
+    };
   }, [autoRefresh, loadDashboard, loadMapData]);
 
   const getColorForPriority = (color) => {
@@ -170,22 +169,25 @@ const PriorityDashboard = () => {
   };
   
   const triggerManualUpdate = async () => {
+    setUpdating(true);
+    setUpdateMessage('');
     try {
-      setLoading(true);
-      await fetch(`${API_URL}/priority/update-all`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      
-      setTimeout(() => {
-        loadDashboard();
-        loadMapData();
-      }, 2000);
-    } catch (err) {
-      console.error('Manual update error:', err);
+      await api.post('/priority/update-all');
+      setUpdateMessage('Recalculation started. Refresh later for updated scores.');
+    } catch {
+      setUpdateMessage('Could not start recalculation. Please retry.');
+    } finally {
+      setUpdating(false);
     }
   };
-  
+
+  if (!dashboard && error) return (
+    <div role="alert" className="card max-w-md mx-auto mt-8">
+      <p>{error}</p>
+      <button className="btn-primary mt-4" onClick={loadDashboard}>Retry</button>
+    </div>
+  );
+
   if (loading && !dashboard) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -219,18 +221,19 @@ const PriorityDashboard = () => {
             Auto-refresh (30s)
           </label>
           
-          <button onClick={loadDashboard} className="btn-secondary">
+          <button onClick={() => { loadDashboard(); loadMapData(); }} className="btn-secondary">
             <RefreshCw className="w-4 h-4 mr-2" />
             Refresh
           </button>
           
-          <button onClick={triggerManualUpdate} className="btn-primary">
+          {user.role === 'admin' && <button disabled={updating} onClick={triggerManualUpdate} className="btn-primary">
             <TrendingUp className="w-4 h-4 mr-2" />
             Recalculate All
-          </button>
+          </button>}
         </div>
       </div>
       
+      {updateMessage && <p role="status">{updateMessage}</p>}
       {error && (
         <div className="alert-error mb-6">{error}</div>
       )}
@@ -245,7 +248,7 @@ const PriorityDashboard = () => {
         ].map(({ level, color, data }) => (
           <button
             key={level}
-            onClick={() => setSelectedPriority(selectedPriority === level ? null : level)}
+            onClick={() => { setMapData([]); setSelectedPriority(selectedPriority === level ? null : level); }}
             className={`card text-center transition-all cursor-pointer ${
               selectedPriority === level ? 'ring-4 ring-blue-500' : ''
             }`}
@@ -283,7 +286,7 @@ const PriorityDashboard = () => {
               Priority Map {selectedPriority && `- ${selectedPriority}`}
             </h3>
             <span className="text-sm text-gray-500">
-              {mapData.length} beneficiaries
+              {mapError ? 'Map data unavailable' : mapData.length + ' beneficiaries'}
             </span>
           </div>
           

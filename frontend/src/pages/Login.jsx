@@ -36,20 +36,11 @@ const Login = () => {
       if (response.data.success) {
         // Store auth and redirect
         login(response.data.user, response.data.token);
-        localStorage.setItem(
-  "auth",
-  JSON.stringify({
-    user: response.data.user,
-    token: response.data.token
-  })
-);
-
         navigate('/dashboard');
       } else {
         setError(response.data.message || 'Login failed');
       }
     } catch (err) {
-      console.error('Login error:', err);
       setError(
         err.response?.data?.message || 
         err.message || 
@@ -70,19 +61,9 @@ const Login = () => {
     try {
       const response = await authAPI.login(testEmail, testPassword);
       if (response.data.success) {
-  login(response.data.user, response.data.token);
-
-  localStorage.setItem(
-    "auth",
-    JSON.stringify({
-      user: response.data.user,
-      token: response.data.token
-    })
-  );
-
-  navigate('/dashboard');
-}
-
+        login(response.data.user, response.data.token);
+        navigate('/dashboard');
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed');
     } finally {
@@ -143,6 +124,7 @@ const Login = () => {
                 />
                 <button
                   type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
                 >

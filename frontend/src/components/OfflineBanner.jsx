@@ -16,7 +16,7 @@ const OfflineBanner = () => {
           <WifiOff className="w-4 h-4 mr-2" />
           <span>You're offline.</span>
           <Cloud className="w-4 h-4 ml-2 mr-1" />
-          <span>Data will be saved locally and synced when you're back online.</span>
+          <span>Queued field records will sync when you reconnect.</span>
         </div>
       </div>
     </div>

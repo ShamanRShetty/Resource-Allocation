@@ -28,6 +28,7 @@ const Dashboard = () => {
   const { user, isOnline } = useAuth();
   
   // Data state
+  const [creatingAccount, setCreatingAccount] = useState(false);
   const [staffMessage, setStaffMessage] = useState('');
   const [stats, setStats] = useState(null);
   const [aidStats, setAidStats] = useState(null);
@@ -62,6 +63,9 @@ const Dashboard = () => {
       
     } catch (err) {
       console.error('Error loading dashboard:', err);
+      setStats(null);
+      setAidStats(null);
+      setInventory(null);
       setError('Failed to load dashboard data');
     } finally {
       setLoading(false);
@@ -114,7 +118,7 @@ const Dashboard = () => {
     },
     {
       title: 'Pending Sync',
-      value: syncStatus?.totalPending || 0,
+      value: syncStatus?.totalPending ?? '—',
       icon: Clock,
       color: syncStatus?.totalPending > 0 ? 'bg-orange-500' : 'bg-gray-400',
       subtext: 'records to sync'
@@ -158,11 +162,14 @@ const Dashboard = () => {
         <form className="flex flex-wrap gap-2 mt-3" onSubmit={async e => {
           e.preventDefault();
           const form = e.currentTarget;
+          setCreatingAccount(true);
+          setStaffMessage('');
           try {
             await api.post('/auth/staff', Object.fromEntries(new FormData(form)));
             form.reset();
             setStaffMessage('Account created.');
           } catch (error) { setStaffMessage(error.response?.data.message || 'Account creation failed'); }
+          finally { setCreatingAccount(false); }
         }}>
           <input required className="input" name="name" placeholder="Full name" />
           <input required className="input" name="email" type="email" placeholder="Email address" />
@@ -171,7 +178,7 @@ const Dashboard = () => {
             <option value="field_worker">Field worker</option><option value="ngo">NGO</option>
             <option value="donor">Donor</option><option value="admin">Administrator</option>
           </select>
-          <button disabled={!isOnline} className="btn-primary">Create account</button>
+          <button disabled={!isOnline || creatingAccount} className="btn-primary">Create account</button>
         </form>
         <p role="status">{staffMessage}</p>
       </details>}
@@ -235,7 +242,7 @@ const Dashboard = () => {
             </ResponsiveContainer>
           ) : (
             <div className="h-64 flex items-center justify-center text-gray-500">
-              No data available
+              {error ? 'Chart unavailable' : 'No data available'}
             </div>
           )}
         </div>
@@ -266,7 +273,7 @@ const Dashboard = () => {
             </ResponsiveContainer>
           ) : (
             <div className="h-64 flex items-center justify-center text-gray-500">
-              No data available
+              {error ? 'Chart unavailable' : 'No data available'}
             </div>
           )}
         </div>
@@ -337,7 +344,7 @@ const Dashboard = () => {
                 {(!inventory?.summary || inventory.summary.length === 0) && (
                   <tr>
                     <td colSpan="4" className="py-8 text-center text-gray-500">
-                      No inventory data
+                      {error ? 'Inventory unavailable' : 'No inventory data'}
                     </td>
                   </tr>
                 )}

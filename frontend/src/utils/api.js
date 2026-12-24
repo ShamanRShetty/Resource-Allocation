@@ -51,7 +51,11 @@ api.interceptors.response.use(
       const { status } = error.response;
       
       // Unauthorized - token expired or invalid
-      if (status === 401) {
+      if (
+        status === 401 &&
+        error.config?.url !== '/auth/login' &&
+        error.config?.headers?.Authorization === 'Bearer ' + getStoredAuth()?.token
+      ) {
         console.log('[API] Unauthorized - clearing auth');
         clearAuth();
         window.location.href = '/login';
@@ -251,7 +255,7 @@ export const donorAPI = {
     api.get('/donor/impact', { params }),
   
   verifyTransaction: (transactionHash) => 
-    api.get(`/donor/verify/${transactionHash}`),
+    api.get(`/donor/verify/${encodeURIComponent(transactionHash)}`),
   
   getSupplyChain: () => 
     api.get('/donor/supply-chain')

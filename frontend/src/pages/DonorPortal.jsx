@@ -18,6 +18,7 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 const DonorPortal = () => {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [stats, setStats] = useState(null);
   const [ledgerEntries, setLedgerEntries] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -34,20 +35,22 @@ const DonorPortal = () => {
     setLoading(true);
     try {
       const { data } = await donorAPI.getStats();
+      setVerificationResult(null);
+      setLoadError(false);
       setStats(data);
       setLedgerEntries(data.recentAidDistributions.filter(d => d.ledgerEntry).map(d => ({
         ...d.ledgerEntry, description: d.items.map(i => i.quantity + ' ' + i.itemName).join(', ')
       })));
     } catch {
-      setMessage('Contribution data unavailable.');
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
   };
 
   const verifyTransaction = async (hashToVerify) => {
-    const hash = hashToVerify || verifyHash;
-    if (!hash.trim()) return;
+    const hash = (hashToVerify || verifyHash).trim();
+    if (verifying || !hash) return;
     
     setVerifying(true);
     setVerificationResult(null);
@@ -56,8 +59,13 @@ const DonorPortal = () => {
       // First try to verify via donor API
       const response = await donorAPI.verifyTransaction(hash);
       setVerificationResult(response.data);
-    } catch {
-      setVerificationResult({ verified: false, error: 'Could not verify this distribution.' });
+    } catch (error) {
+      setVerificationResult({
+        verified: false,
+        error: error.response?.status === 404
+          ? 'Transaction not found. Check the hash and try again.'
+          : 'Verification unavailable. Please retry.'
+      });
     } finally {
       setVerifying(false);
     }
@@ -142,6 +150,7 @@ const DonorPortal = () => {
         </div>
         <p role="status">{message}</p>
       </form>
+      {loadError ? <p role="alert">Contribution data unavailable. Use Refresh to retry.</p> : <>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {statCards.map((card, index) => {
           const Icon = card.icon;
@@ -210,7 +219,11 @@ const DonorPortal = () => {
               <input
                 type="text"
                 value={verifyHash}
-                onChange={(e) => setVerifyHash(e.target.value)}
+                disabled={verifying}
+                onChange={(e) => {
+                  setVerifyHash(e.target.value);
+                  setVerificationResult(null);
+                }}
                 onKeyPress={(e) => e.key === 'Enter' && verifyTransaction()}
                 placeholder="Paste transaction hash here..."
                 className="input pl-10 font-mono text-sm"
@@ -328,6 +341,7 @@ const DonorPortal = () => {
                             verifyTransaction(entry.hash);
                           }}
                           className="p-1 hover:bg-blue-100 rounded transition-colors"
+                          disabled={verifying}
                           title="Verify this transaction"
                         >
                           <Eye className="w-4 h-4 text-blue-600" />
@@ -381,6 +395,7 @@ const DonorPortal = () => {
           </div>
         )}
       </div>
+      </>}
     </div>
   );
 };

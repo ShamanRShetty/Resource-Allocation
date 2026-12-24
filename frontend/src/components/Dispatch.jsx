@@ -5,15 +5,18 @@ const stages = ['PACKED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'];
 export default function Dispatch({ households }) {
   const [active, setActive] = useState([]);
   const [error, setError] = useState('');
+  const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function refresh() {
     const results = await Promise.all(stages.map((stage) => api.get('/tracking/status/' + stage)));
+    setStale(false);
+    setError('');
     setActive(results.flatMap((r) => r.data.deliveries));
   }
 
   useEffect(() => {
-    refresh().catch(() => setError('Could not refresh dispatch list.'));
+    refresh().catch(() => setStale(true));
   }, []);
 
   async function run(request) {
@@ -21,7 +24,10 @@ export default function Dispatch({ households }) {
     setError('');
     try {
       await request();
-      await refresh();
+      await refresh().catch(() => {
+        setStale(true);
+        setError('Change saved. Refresh before making another change.');
+      });
     } catch (e) {
       setError(e.response?.data.message || e.message);
     } finally {
@@ -73,11 +79,14 @@ export default function Dispatch({ households }) {
           name="longitude"
           placeholder="Depot longitude"
         />
-        <button disabled={busy} className="btn-primary">
+        <button disabled={busy || stale} className="btn-primary">
           Create shipment
         </button>
       </form>
       <p role="alert">{error}</p>
+      {stale && <button className="btn-secondary" onClick={() => refresh().catch(() => setError('Dispatch list still unavailable.'))}>
+        Retry loading dispatch list
+      </button>}
       {active.map((d) => {
         const next = stages[stages.indexOf(d.status) + 1];
         const update = (status) =>
@@ -90,13 +99,13 @@ export default function Dispatch({ households }) {
             </a>
             <span>{d.status.replaceAll('_', ' ')}</span>
             {next ? (
-              <button className="btn-secondary" disabled={busy} onClick={() => update(next)}>
+              <button className="btn-secondary" disabled={busy || stale} onClick={() => update(next)}>
                 Mark {next.toLowerCase().replaceAll('_', ' ')}
               </button>
             ) : (
               <span>Enter this tracking ID in Distribution at handover.</span>
             )}
-            <button className="text-red-700" disabled={busy} onClick={() => update('CANCELLED')}>
+            <button className="text-red-700" disabled={busy || stale} onClick={() => update('CANCELLED')}>
               Cancel shipment
             </button>
           </div>

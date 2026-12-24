@@ -37,8 +37,11 @@ export default function Recovery() {
   const { user, isOnline } = useAuth();
   const [families, setFamilies] = useState(() => cached('families'));
   const [cases, setCases] = useState([]);
+  const [caseError, setCaseError] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [gps, setGps] = useState(null);
   async function load() {
     try {
@@ -49,8 +52,10 @@ export default function Recovery() {
       setFamilies(list.data.beneficiaries);
       remember('families', list.data.beneficiaries);
       setCases(reports.data.cases);
+      setCaseError('');
+      setLoaded(true);
     } catch {
-      setMessage('Could not refresh cases. Showing available local information.');
+      setCaseError('Could not refresh cases. Showing available local information.');
     }
   }
   useEffect(() => {
@@ -110,10 +115,11 @@ export default function Recovery() {
         <SyncButton onSyncComplete={load} />
       </div>
       <p role="status">{message}</p>
+      {caseError && <div role="alert">{caseError} <button type="button" disabled={!isOnline} className="underline" onClick={load}>Retry</button></div>}
       <form onSubmit={submit} className="bg-white border rounded-xl p-5 grid gap-4 sm:grid-cols-2">
         <label>
           Household
-          <select name="beneficiaryId" required className="input w-full">
+          <select name="beneficiaryId" disabled={locating} onChange={() => setGps(null)} required className="input w-full">
             <option value="">Select a registered household</option>
             {families.map((f) => (
               <option key={f._id} value={f._id}>
@@ -153,17 +159,26 @@ export default function Recovery() {
         <button
           type="button"
           className="btn-secondary"
-          disabled={!navigator.geolocation}
-          onClick={() =>
+          disabled={!navigator.geolocation || locating || busy}
+          onClick={() => {
+            setLocating(true);
+            setGps(null);
             navigator.geolocation.getCurrentPosition(
-              ({ coords }) => setGps({ latitude: coords.latitude, longitude: coords.longitude }),
-              () => setMessage('Location unavailable. You can still submit.')
-            )
-          }
+              ({ coords }) => {
+                setGps({ latitude: coords.latitude, longitude: coords.longitude });
+                setLocating(false);
+              },
+              () => {
+                setMessage('Location unavailable. You can still submit.');
+                setLocating(false);
+              },
+              { timeout: 10000 }
+            );
+          }}
         >
-          {gps ? 'Location attached' : 'Attach current location'}
+          {locating ? 'Locating…' : gps ? 'Location attached' : 'Attach current location'}
         </button>
-        <button className="btn-primary" disabled={busy}>
+        <button className="btn-primary" disabled={busy || locating}>
           {isOnline ? 'Report loss' : 'Save offline'}
         </button>
       </form>
@@ -202,7 +217,7 @@ export default function Recovery() {
       )}
       <h2 className="text-xl font-semibold">Recent cases</h2>
       {!isOnline && <p>Connect to refresh cases and update referrals.</p>}
-      {isOnline && !cases.length && <p>No reports yet.</p>}
+      {isOnline && loaded && !caseError && !cases.length && <p>No reports yet.</p>}
       {cases.map((c) => (
         <article className="bg-white rounded-xl border p-5 space-y-2" key={c._id}>
           <h3 className="font-semibold">

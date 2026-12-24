@@ -1,15 +1,13 @@
 import React, { useCallback, useState, useEffect } from 'react';
-import { useAuth } from '../utils/authContext';
+import api from '../utils/api';
 import {
   Users, AlertCircle, CheckCircle, Clock, ShieldAlert,
   ChevronRight, ArrowLeft, Check, X, Loader, ExternalLink
 } from 'lucide-react';
-import axios from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 const DuplicateReviews = () => {
-  const { token } = useAuth();
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -25,21 +23,20 @@ const DuplicateReviews = () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await axios.get(`${API_URL}/beneficiaries/reviews`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const response = await api.get('/beneficiaries/reviews');
       setReviews(response.data.reviews || []);
     } catch (err) {
-      console.error('Error fetching duplicate reviews:', err);
+      setReviews([]);
       setError(err.response?.data?.message || 'Failed to load duplicate reviews');
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, []);
   useEffect(() => { loadReviews(); }, [loadReviews]);
 
 
   const handleOpenReview = (rev) => {
+    setError(null);
     setSelectedReview(rev);
     setDecisionNote('');
     setConfirmDecision(null);
@@ -57,16 +54,10 @@ const DuplicateReviews = () => {
     setActionSuccess(null);
 
     try {
-      await axios.put(
-        `${API_URL}/beneficiaries/${selectedReview._id}/review`,
-        {
-          decision,
-          note: decisionNote.trim()
-        },
-        {
-          headers: { Authorization: `Bearer ${token}` }
-        }
-      );
+      await api.put(`/beneficiaries/${selectedReview._id}/review`, {
+        decision,
+        note: decisionNote.trim()
+      });
 
       setActionSuccess(`Review successfully resolved as "${decision}".`);
       setSelectedReview(null);
@@ -105,7 +96,7 @@ const DuplicateReviews = () => {
         </div>
         <button
           onClick={loadReviews}
-          disabled={loading}
+          disabled={loading || submitting || Boolean(selectedReview)}
           className="mt-3 md:mt-0 btn-secondary text-sm self-start md:self-auto"
         >
           {loading ? 'Refreshing...' : 'Refresh Queue'}
@@ -309,7 +300,7 @@ const DuplicateReviews = () => {
               <Loader className="w-8 h-8 animate-spin mb-2 text-primary-600" />
               <span>Loading duplicate review queue...</span>
             </div>
-          ) : reviews.length === 0 ? (
+          ) : error && !reviews.length ? null : reviews.length === 0 ? (
             <div className="py-12 text-center text-gray-500 space-y-2">
               <CheckCircle className="w-10 h-10 text-green-500 mx-auto" />
               <h3 className="text-base font-semibold text-gray-800">Queue is Clear</h3>

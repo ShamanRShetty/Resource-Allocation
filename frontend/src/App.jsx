@@ -138,7 +138,7 @@ function App() {
         {!isOnline && <OfflineBanner />}
         {isAuthenticated && <Navbar />}
         
-        <main className={isAuthenticated ? 'pt-16' : ''}>
+        <main className={`${isAuthenticated ? 'pt-16' : ''} ${!isOnline ? 'pb-24' : ''}`}>
           <Routes>
 
             {/* ========= PUBLIC PAGES ========= */}
@@ -172,7 +172,7 @@ function App() {
             <Route
             path="/priority-dashboard"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={['field_worker', 'ngo', 'admin']}>
                 <PriorityDashboard />
               </ProtectedRoute>
             }
@@ -226,7 +226,7 @@ function App() {
             <Route
               path="/ledger"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute allowedRoles={['field_worker', 'ngo', 'admin']}>
                   <LedgerExplorer />
                 </ProtectedRoute>
               }

@@ -54,7 +54,14 @@ const AidDistribution = () => {
   const [success, setSuccess] = useState(null);
   const [error, setError] = useState(null);
   
-  useEffect(() => () => streamRef.current?.getTracks().forEach(track => track.stop()), []);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      streamRef.current?.getTracks().forEach(track => track.stop());
+    };
+  }, []);
 
   // Load resources on mount
   useEffect(() => {
@@ -81,7 +88,8 @@ const AidDistribution = () => {
   
   // Search beneficiaries
   const handleSearch = async () => {
-    if (!searchQuery.trim()) return;
+    if (searching || !searchQuery.trim()) return;
+    setSearchResults([]);
     
     setSearching(true);
     setError(null);
@@ -95,6 +103,7 @@ const AidDistribution = () => {
       }
       const response = await beneficiaryAPI.getAll({ status: 'active', search: searchQuery, limit: 10 });
       setSearchResults(response.data.beneficiaries || []);
+      if (!response.data.beneficiaries?.length) setError('No matching household found.');
     } catch {
       setError('Search failed');
     } finally {
@@ -104,6 +113,8 @@ const AidDistribution = () => {
   
   // Select beneficiary
   const selectBeneficiary = (beneficiary) => {
+    setSuccess(null);
+    setError(null);
     setTrackingId('');
     setSelectedBeneficiary(beneficiary);
     setSearchResults([]);
@@ -137,6 +148,10 @@ const AidDistribution = () => {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user' }
       });
+      if (!mounted.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       streamRef.current = stream;
       setShowCamera(true); // triggers useEffect above to attach stream after render
     } catch (err) {
@@ -157,7 +172,7 @@ const AidDistribution = () => {
 
   // Capture frame and verify against beneficiary stored embedding
   const captureAndVerify = async () => {
-    if (!videoRef.current || !selectedBeneficiary) return;
+    if (!videoRef.current?.videoWidth || !selectedBeneficiary) return;
     
     const canvas = document.createElement('canvas');
     canvas.width = videoRef.current.videoWidth;
@@ -350,12 +365,13 @@ const AidDistribution = () => {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                disabled={searching}
+                onChange={(e) => { setSearchQuery(e.target.value); setSearchResults([]); }}
                 onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
                 placeholder="Search by name or ID..."
                 className="input flex-1"
               />
-              <button onClick={handleSearch} disabled={searching} className="btn-primary">
+              <button aria-label="Search beneficiaries" onClick={handleSearch} disabled={searching} className="btn-primary">
                 {searching ? <Loader className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
               </button>
             </div>
@@ -364,10 +380,12 @@ const AidDistribution = () => {
             {searchResults.length > 0 && (
               <div className="mt-4 space-y-2 max-h-60 overflow-y-auto">
                 {searchResults.map(b => (
-                  <div
+                  <button
+                    type="button"
+                    disabled={submitting || verifyingBiometric || cameraLoading}
                     key={b._id}
                     onClick={() => selectBeneficiary(b)}
-                    className="p-3 border rounded-lg cursor-pointer hover:bg-gray-50 flex items-center justify-between"
+                    className="w-full text-left p-3 border rounded-lg cursor-pointer hover:bg-gray-50 flex items-center justify-between disabled:opacity-50"
                   >
                     <div>
                       <div className="font-medium flex items-center">
@@ -381,7 +399,7 @@ const AidDistribution = () => {
                       </div>
                       <div className="text-sm text-gray-500">{b.nationalId || 'No ID'} • {b.address?.district}</div>
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -496,7 +514,7 @@ const AidDistribution = () => {
                         <button
                           type="button"
                           onClick={() => setShowManualInput(!showManualInput)}
-                          disabled={isPendingReview || (hasFaceEnrolled && user.role === 'field_worker')}
+                          disabled={verifyingBiometric || cameraLoading || isPendingReview || (hasFaceEnrolled && user.role === 'field_worker')}
                           className="btn-secondary text-sm flex items-center"
                         >
                           <FileText className="w-4 h-4 mr-2" />

@@ -43,6 +43,7 @@ const Register = () => {
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [capturedImage, setCapturedImage] = useState(null);
+  const [openingCamera, setOpeningCamera] = useState(false);
   const [cameraStream, setCameraStream] = useState(null);
   // GPS states
   const [gpsLoading, setGpsLoading] = useState(false);
@@ -74,6 +75,7 @@ const Register = () => {
   
   const startCamera = async () => {
     setCameraError('');
+    setOpeningCamera(true);
     setCapturedImage(null);
     
     try {
@@ -87,28 +89,17 @@ const Register = () => {
         audio: false
       });
       
-      // Store stream reference for cleanup
-      setCameraStream(stream);
-      
-      
-      // IMPORTANT: Wait for video element to be ready
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        
-        // Wait for video to load metadata before playing
-        videoRef.current.onloadedmetadata = () => {
-          videoRef.current.play()
-            .then(() => {
-              setCameraActive(true);
-              console.log('Camera started successfully');
-            })
-            .catch(err => {
-              console.error('Error playing video:', err);
-              setCameraError('Failed to start video preview');
-            });
-        };
+      const video = videoRef.current;
+      if (!video) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
       }
+      setCameraStream(stream);
+      video.srcObject = stream;
+      await video.play();
+      setCameraActive(true);
     } catch (err) {
+      setCameraStream(null);
       console.error('Camera error:', err);
       
       // Provide specific error messages based on error type
@@ -121,6 +112,8 @@ const Register = () => {
       } else {
         setCameraError(`Camera error: ${err.message}`);
       }
+    } finally {
+      setOpeningCamera(false);
     }
   };
 
@@ -187,8 +180,6 @@ const Register = () => {
       async (position) => {
         const { latitude, longitude } = position.coords;
         
-        console.log('GPS coordinates:', latitude, longitude);
-        
         // Update coordinates immediately
         setFormData(prev => ({
           ...prev,
@@ -242,6 +233,7 @@ const Register = () => {
       const response = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
         {
+          signal: AbortSignal.timeout(8000),
           headers: {
             'Accept-Language': 'en',
             'User-Agent': 'ResilienceHub-DisasterRelief/1.0' // Required by Nominatim
@@ -254,7 +246,6 @@ const Register = () => {
       }
 
       const data = await response.json();
-      console.log('Geocoding response:', data);
 
       if (data && data.address) {
         const address = data.address;
@@ -282,7 +273,6 @@ const Register = () => {
           }
         }));
 
-        console.log('Location parsed:', { village, district, state, region });
       } else {
         throw new Error('No address data in response');
       }
@@ -292,12 +282,12 @@ const Register = () => {
       // Try backup API (BigDataCloud - also free)
       try {
         const backupResponse = await fetch(
-          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`
+          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`,
+          { signal: AbortSignal.timeout(8000) }
         );
         
         if (backupResponse.ok) {
           const backupData = await backupResponse.json();
-          console.log('Backup geocoding response:', backupData);
           
           setFormData(prev => ({
             ...prev,
@@ -531,6 +521,7 @@ const Register = () => {
                   <button
                     type="button"
                     onClick={startCamera}
+                    disabled={openingCamera || submitting}
                     className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2"
                   >
                     Start Camera
@@ -586,7 +577,7 @@ const Register = () => {
               <button
                 type="button"
                 onClick={getLocation}
-                disabled={gpsLoading}
+                disabled={gpsLoading || submitting}
                 className={`w-full py-3 rounded-lg font-medium transition-all flex items-center justify-center gap-2 ${
                   gpsLoading
                     ? 'bg-gray-400 cursor-not-allowed text-white'
@@ -830,7 +821,7 @@ const Register = () => {
           {/* ==================== SUBMIT BUTTON ==================== */}
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || gpsLoading || openingCamera}
             className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${
               submitting
                 ? 'bg-gray-400 cursor-not-allowed'

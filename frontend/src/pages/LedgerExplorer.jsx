@@ -18,6 +18,7 @@ const LedgerExplorer = () => {
   const [verifying, setVerifying] = useState(false);
   const [verificationResult, setVerificationResult] = useState(null);
   const [expandedEntry, setExpandedEntry] = useState(null);
+  const [loadError, setLoadError] = useState(false);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
 
@@ -28,11 +29,13 @@ const LedgerExplorer = () => {
         ledgerAPI.getAll({ page, limit: 20 }),
         ledgerAPI.getStats()
       ]);
+      setVerificationResult(null);
+      setLoadError(false);
       setEntries(entriesRes.data.entries || []);
       setTotalPages(entriesRes.data.pages || 1);
       setStats(statsRes.data.stats);
-    } catch (err) {
-      console.error('Error loading ledger:', err);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -47,7 +50,7 @@ const LedgerExplorer = () => {
       const response = await ledgerAPI.verifyChain();
       setVerificationResult(response.data);
     } catch {
-      setVerificationResult({ valid: false, message: 'Verification failed' });
+      setVerificationResult({ valid: null, message: 'Could not reach the verification service. Please retry.' });
     } finally {
       setVerifying(false);
     }
@@ -62,7 +65,14 @@ const LedgerExplorer = () => {
     return `${hash.substring(0, 8)}...${hash.substring(hash.length - 8)}`;
   };
 
-  if (loading && entries.length === 0) {
+  if (loadError) return (
+    <div className="card max-w-md mx-auto mt-8" role="alert">
+      <p>Could not load ledger page {page}.</p>
+      <button className="btn-primary mt-4" disabled={loading} onClick={loadData}>Retry</button>
+    </div>
+  );
+
+  if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <RefreshCw className="w-8 h-8 animate-spin text-primary-600" />
@@ -131,7 +141,7 @@ const LedgerExplorer = () => {
             <>
               <XCircle className="w-6 h-6 text-red-600 mr-3" />
               <div>
-                <p className="font-semibold text-red-800">Verification Failed</p>
+                <p className="font-semibold text-red-800">{verificationResult.valid === null ? 'Verification unavailable' : 'Verification Failed'}</p>
                 <p className="text-sm text-red-600">{verificationResult.message}</p>
               </div>
             </>
