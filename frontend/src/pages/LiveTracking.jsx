@@ -10,7 +10,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -29,7 +29,7 @@ const LiveTracking = () => {
   const [tracking, setTracking] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [connected, setConnected] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   
   // Map refs
   const mapContainer = useRef(null);
@@ -51,26 +51,35 @@ const LiveTracking = () => {
   useEffect(() => {
     if (!trackingId) return;
     let active = true;
+    let timer;
+    setLoading(true);
+    setTracking(null);
     async function refresh() {
       try {
         const response = await fetch(API_URL + '/tracking/' + encodeURIComponent(trackingId));
-        if (!response.ok) throw new Error('Tracking not found');
+        if (!active) return;
+        if (response.status === 404) {
+          setTracking(null);
+          setError('Tracking not found');
+          return;
+        }
+        if (!response.ok) throw new Error();
         const data = await response.json();
         if (!active) return;
         setTracking(data.tracking);
-        setConnected(true);
         setError(null);
-      } catch (err) {
-        if (active) { setError(err.message); setConnected(false); }
+      } catch {
+        if (active) setError('Tracking temporarily unavailable');
       } finally {
         if (active) setLoading(false);
       }
+      if (active) timer = setTimeout(refresh, 15000);
     }
     refresh();
-    const timer = setInterval(refresh, 15000);
-    return () => { active = false; clearInterval(timer); };
-  }, [trackingId]);
+    return () => { active = false; clearTimeout(timer); };
+  }, [trackingId, attempt]);
 
+  const hasTracking = Boolean(tracking);
   // Initialize MapLibre map
   useEffect(() => {
     if (!mapContainer.current || map.current) return;
@@ -100,7 +109,7 @@ const LiveTracking = () => {
         map.current = null;
       }
     };
-  }, [loading, error, trackingId]);
+  }, [loading, hasTracking, trackingId]);
   
   // Update map when tracking data changes
   useEffect(() => {
@@ -196,11 +205,11 @@ const LiveTracking = () => {
   }, [tracking]);
 
   const formatETA = (eta) => {
-    if (!eta) return 'Calculating...';
+    if (!eta) return 'Unavailable';
     const etaDate = new Date(eta);
     const now = new Date();
     
-    if (etaDate < now) return 'Arriving soon';
+    if (etaDate < now) return 'Estimate overdue';
     
     return formatDistanceToNow(etaDate, { addSuffix: true });
   };
@@ -214,7 +223,7 @@ const LiveTracking = () => {
     navigate('/track/' + encodeURIComponent(new FormData(event.target).get('code').trim()));
   }}>
     <h1 className="text-2xl font-bold">Track a delivery</h1>
-    <input name="code" required className="input w-full" placeholder="Tracking ID" />
+    <input name="code" required pattern=".*\S.*" aria-label="Tracking ID" className="input w-full" placeholder="Tracking ID" />
     <button className="btn-primary">Track delivery</button>
   </form>;
 
@@ -229,18 +238,24 @@ const LiveTracking = () => {
     );
   }
   
-  if (error || !tracking) {
+  if (!tracking) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="card max-w-md text-center">
           <AlertCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-gray-800 mb-2">Tracking Not Found</h2>
-          <p className="text-gray-600">{error || 'Invalid tracking ID'}</p>
+          <h2 className="text-xl font-bold text-gray-800 mb-2">{error}</h2>
+          {error === 'Tracking not found' ? (
+            <p>Check the ID from your relief team.</p>
+          ) : (
+            <button className="btn-primary" onClick={() => setAttempt(attempt + 1)}>Retry</button>
+          )}
+          <Link className="block mt-4 underline" to="/track">Try another ID</Link>
         </div>
       </div>
     );
   }
   
+  const stopped = ['FAILED', 'CANCELLED'].includes(tracking.status);
   const currentStatus = statusConfig[tracking.status] || {};
   const StatusIcon = currentStatus.icon || Package;
   
@@ -249,8 +264,8 @@ const LiveTracking = () => {
       {/* Header */}
       <div className="bg-white border-b shadow-sm">
         <div className="max-w-6xl mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 break-all">
               <h1 className="text-xl font-bold text-gray-800">
                 Track Your Delivery
               </h1>
@@ -259,7 +274,11 @@ const LiveTracking = () => {
               </p>
             </div>
             
-            {connected && (
+            {error ? (
+              <span role="status" className="text-sm text-amber-800">
+                Updates paused. Showing the last known status. Retrying automatically.
+              </span>
+            ) : (
               <span className="flex items-center text-sm text-green-600">
                 <span className="w-2 h-2 bg-green-500 rounded-full mr-2 animate-pulse" />
                 Updates every 15s
@@ -294,7 +313,7 @@ const LiveTracking = () => {
               </div>
               
               {/* ETA & Distance */}
-              {tracking.status !== 'DELIVERED' && (
+              {!stopped && tracking.status !== 'DELIVERED' && (
                 <div className="space-y-3 pt-3 border-t">
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-gray-600">Estimated Arrival</span>
@@ -305,7 +324,7 @@ const LiveTracking = () => {
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-gray-600">Distance Remaining</span>
                     <span className="font-semibold">
-                      {tracking.distanceRemaining?.toFixed(1) || '0'} km
+                      {tracking.distanceRemaining == null ? 'Unavailable' : `${tracking.distanceRemaining.toFixed(1)} km`}
                     </span>
                   </div>
                 </div>
@@ -317,17 +336,19 @@ const LiveTracking = () => {
               <h3 className="font-semibold text-gray-800 mb-4">Delivery Timeline</h3>
               <div className="space-y-4">
                 {Object.entries(statusConfig)
-                  .filter(([key]) => key !== 'FAILED')
+                  .filter(([key]) => stopped
+                    ? key === tracking.status || tracking.statusHistory?.some(h => h.status === key)
+                    : key !== 'FAILED' && key !== 'CANCELLED')
                   .map(([key, config]) => {
                     const historyItem = tracking.statusHistory?.find(h => h.status === key);
                     const isActive = tracking.status === key;
-                    const isCompleted = currentStatus.step > config.step;
+                    const isCompleted = !isActive && (stopped || currentStatus.step > config.step);
                     
                     return (
                       <div key={key} className="flex items-start space-x-3">
                         <div className={`mt-1 w-6 h-6 rounded-full flex items-center justify-center ${
                           isCompleted || isActive
-                            ? `bg-${config.color}-500 text-white`
+                            ? `${isActive && stopped ? 'bg-red-700' : 'bg-primary-700'} text-white`
                             : 'bg-gray-200 text-gray-400'
                         }`}>
                           {isCompleted ? (
