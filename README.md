@@ -23,7 +23,7 @@ The demo creates missing accounts in `resilience_demo` on the local replica set 
 
 ## Review registrations safely
 
-Set `MONGO_URI` privately in the environment or in the ignored `backend/.env` file. Include the application database name in the URI and use a database account with read-only access. Run the following command from the repository root.
+Set `MONGO_URI` privately in the environment or in the ignored `backend/.env` file. Use a read-only account. If the URI omits the database name, the scanner looks for exactly one accessible database containing both users and beneficiaries. If several match, specify the database name after the host slash and before the query string. Run the following command from the repository root.
 
 ```sh
 npm --prefix backend run review:data

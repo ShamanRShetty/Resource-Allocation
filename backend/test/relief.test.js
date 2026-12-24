@@ -259,3 +259,25 @@ test('sample data reconciles with inventory and cannot overwrite existing record
   assert.ok(await User.exists({ _id: original._id }));
   assert.equal(await Beneficiary.countDocuments(), 11);
 });
+
+test('registration review selects only a unique matching database', async () => {
+  const { selectDatabase, diagnostic } = require('../review-data');
+  const names = ['relief'];
+  const client = { db: (databaseName = 'relief') => ({
+    databaseName,
+    admin: () => ({ listDatabases: async () => ({ databases: names.map(name => ({ name })) }) }),
+    listCollections: () => ({ toArray: async () => ['users', 'beneficiaries'] })
+  }) };
+  const uri = 'mongodb+srv://example.invalid/?retryWrites=true';
+  assert.equal((await selectDatabase(client, uri)).databaseName, 'relief');
+  names.push('other');
+  await assert.rejects(selectDatabase(client, uri), /ambiguous/);
+  assert.equal((await selectDatabase(client, 'mongodb://host1,host2/relief')).databaseName, 'relief');
+  names.length = 0;
+  await assert.rejects(selectDatabase(client, uri), /missing/);
+  for (const [code, message] of [[18, /Authentication/], [13, /Access denied/], ['ENOTFOUND', /DNS/], ['ECONNREFUSED', /refused/]]) {
+    const output = diagnostic({ code, message: 'private-value' }, 'connection');
+    assert.match(output, message);
+    assert.doesNotMatch(output, /private-value/);
+  }
+});

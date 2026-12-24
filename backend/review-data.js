@@ -44,22 +44,73 @@ async function review(db, emit, showNames = false) {
   }
 }
 
-module.exports = { review, reasonsFor };
+async function selectDatabase(client, uri) {
+  // The driver defaults to "test" when the URI omits a database.
+  const explicit = /^mongodb(?:\+srv)?:\/\/[^/?]+\/[^/?]/i.test(uri);
+  const names = explicit ? [client.db().databaseName] :
+    (await client.db().admin().listDatabases({ authorizedDatabases: true, nameOnly: true }))
+      .databases.map(item => item.name).filter(name => !['admin', 'local', 'config'].includes(name));
+  const matches = [];
+  for (const name of names) {
+    const db = client.db(name);
+    const collections = await db.listCollections(
+      { name: { $in: ['beneficiaries', 'users'] } },
+      { authorizedCollections: true, nameOnly: true }
+    ).toArray();
+    if (collections.length === 2) matches.push(db);
+  }
+  if (matches.length !== 1) {
+    throw new Error(matches.length ? 'ambiguous' : 'missing');
+  }
+  return matches[0];
+}
+
+function diagnostic(error, stage) {
+  // Driver messages may contain credentials or hostnames. Return only fixed text.
+  if (error.message === 'ambiguous') return 'Multiple databases match. Specify the database in MONGO_URI before the ? query string.';
+  if (error.message === 'missing') return 'No database with both users and beneficiaries was visible. Check the database name and read permissions.';
+  if (stage === 'configuration') return 'Invalid MONGO_URI. Check the MongoDB URI format and URL-encode special characters in credentials.';
+  const causes = [error, ...Array.from(error.reason?.servers?.values() || [], server => server.error)].filter(Boolean);
+  const codes = causes.flatMap(e => [e.code, e.cause?.code]);
+  if (codes.includes(18) || causes.some(e => /auth(entication)? failed/i.test(e.message))) {
+    return 'Authentication failed. Check the Atlas database user, password and authSource.';
+  }
+  if (codes.includes(13)) return 'Access denied. Specify the database in MONGO_URI and grant the database user read access to it.';
+  if (causes.some(e => /querySrv|queryTxt|getaddrinfo/.test(e.syscall)) || codes.some(c => ['ENOTFOUND', 'EAI_AGAIN'].includes(c))) {
+    return 'DNS lookup failed. Check the cluster hostname and DNS service.';
+  }
+  if (codes.includes('ECONNREFUSED')) return 'Connection refused. Check the MongoDB host, port and firewall.';
+  if (error.name === 'MongoServerSelectionError' || codes.includes('ETIMEDOUT')) {
+    return 'Server unreachable. Check Atlas IP access, cluster status, TLS and network connectivity.';
+  }
+  return 'Could not complete ' + stage + (Number.isInteger(error.code) ? ' (MongoDB code ' + error.code + ')' : '') + '.';
+}
+
+module.exports = { review, reasonsFor, selectDatabase, diagnostic };
 if (require.main === module) {
   require('dotenv').config({ path: require('node:path').join(__dirname, '.env'), quiet: true });
+  let stage = 'configuration';
   async function run() {
-    const uri = process.env.MONGO_URI;
-    if (!uri || new URL(uri).pathname.length < 2) throw new Error('Missing database name');
+    const uri = process.env.MONGO_URI?.trim();
+    if (!uri) {
+      console.error('Review failed. Set MONGO_URI in backend/.env or your local shell. Cloud settings do not transfer to your computer.');
+      process.exitCode = 1;
+      return;
+    }
     const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000 });
     try {
+      stage = 'connection';
       await client.connect();
-      await review(client.db(), row => console.log(JSON.stringify(row)), process.argv.includes('--show-names'));
+      stage = 'database selection';
+      const db = await selectDatabase(client, uri);
+      stage = 'record review';
+      await review(db, row => console.log(JSON.stringify(row)), process.argv.includes('--show-names'));
     } finally {
       await client.close();
     }
   }
-  run().catch(() => {
-    console.error('Review failed. Check MONGO_URI, the database name, network access and read permissions.');
+  run().catch(error => {
+    console.error('Review failed. ' + diagnostic(error, stage));
     process.exitCode = 1;
   });
 }
