@@ -66,10 +66,10 @@ app.get('/api/stats', async (_req, res) => {
   try {
     const Beneficiary = require('./models/Beneficiary');
     const [beneficiaries, aidDistributed, activeWorkers, districts] = await Promise.all([
-      Beneficiary.countDocuments({ status: 'active' }),
+      Beneficiary.countDocuments(Beneficiary.activeFilter()),
       require('./models/AidLog').countDocuments({ status: 'completed' }),
       require('./models/User').countDocuments({ role: 'field_worker', isActive: true }),
-      Beneficiary.distinct('address.district', { status: 'active' })
+      Beneficiary.distinct('address.district', Beneficiary.activeFilter())
     ]);
     res.json({ beneficiaries, aidDistributed, activeWorkers, regionsServed: districts.filter(Boolean).length });
   } catch {

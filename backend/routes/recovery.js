@@ -11,7 +11,7 @@ router.use(protect, authorize('field_worker', 'ngo', 'admin'));
 
 async function report({ body, user }) {
   return transaction(async () => {
-    const household = await Beneficiary.findById(body.beneficiaryId);
+    const household = await Beneficiary.findOne({ _id: body.beneficiaryId, ...Beneficiary.activeFilter() });
     if (!household) reject(404, 'Select a registered household');
     const { type, description, severity, offlineId, recoveryNeeds } = body;
     const incidentDate = new Date(body.incidentDate || Date.now());

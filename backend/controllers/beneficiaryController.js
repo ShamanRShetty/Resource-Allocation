@@ -9,6 +9,8 @@
 
 const Beneficiary = require('../models/Beneficiary');
 const Ledger = require('../models/Ledger');
+const Resource = require('../models/Resource');
+const Delivery = require('../models/DeliveryTracking');
 const { deduplicateBeneficiary } = require('../utils/dedupe');
 const { generateFaceEmbedding } = require('../utils/biometric');
 /**
@@ -41,7 +43,7 @@ async function register(req) {
 
       if (existingByNationalId) {
         console.log('[REGISTER] DUPLICATE: National ID already exists');
-        reject(409, `Duplicate beneficiary found: National ID ${req.body.nationalId} is already registered`);
+        reject(409, 'This national ID is already registered');
       }
     }
 
@@ -55,7 +57,7 @@ async function register(req) {
 
       if (existingByNamePhone) {
         console.log('[REGISTER] DUPLICATE: Name and phone combination already exists');
-        reject(409, `Duplicate beneficiary found: ${req.body.name} with phone ${req.body.phone} is already registered`);
+        reject(409, 'This name and phone combination is already registered');
       }
     }
 
@@ -199,10 +201,17 @@ exports.getAll = async (req, res) => {
       limit = 50
     } = req.query;
 
-    // Build query
-    const query = {};
-    
-    if (status) query.status = status;
+    const pageNumber = Number(page);
+    const pageSize = Number(limit);
+    if (!Number.isSafeInteger(pageNumber) || pageNumber < 1 ||
+        !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 500 ||
+        !Number.isSafeInteger(pageNumber * pageSize)) {
+      return res.status(400).json({ message: 'Use a positive page and a limit from 1 to 500' });
+    }
+    if (status !== undefined && !Beneficiary.schema.path('status').enumValues.includes(status)) {
+      return res.status(400).json({ message: 'Unknown household status' });
+    }
+    const query = !status || status === 'active' ? Beneficiary.activeFilter() : { status };
     if (verified !== undefined) query.verified = verified === 'true';
     if (district) query['address.district'] = district;
     
@@ -216,14 +225,14 @@ exports.getAll = async (req, res) => {
     }
 
     // Pagination
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const skip = (pageNumber - 1) * pageSize;
 
     // Execute query
     const beneficiaries = await Beneficiary.find(query)
       .populate('registeredBy', 'name email')
-      .sort({ registrationDate: -1 })
+      .sort({ registrationDate: -1, _id: -1 })
       .skip(skip)
-      .limit(parseInt(limit));
+      .limit(pageSize);
 
     // Get total count
     const total = await Beneficiary.countDocuments(query);
@@ -232,8 +241,8 @@ exports.getAll = async (req, res) => {
       success: true,
       count: beneficiaries.length,
       total,
-      page: parseInt(page),
-      pages: Math.ceil(total / parseInt(limit)),
+      page: pageNumber,
+      pages: Math.ceil(total / pageSize),
       beneficiaries
     });
 
@@ -285,50 +294,35 @@ exports.getById = async (req, res) => {
  * @desc    Update beneficiary information
  * @access  Private (Field Worker, NGO, Admin)
  */
-exports.update = async (req, res) => {
-  try {
-    // Fields that can be updated
-    const allowedUpdates = [
-      'name', 'age', 'gender', 'phone', 'familySize', 'dependents',
-      'address', 'needs', 'notes', 'status'
-    ];
-
-    // Filter request body to only allowed fields
-    const updates = {};
-    Object.keys(req.body).forEach(key => {
-      if (allowedUpdates.includes(key)) {
-        updates[key] = req.body[key];
-      }
-    });
-
-    if (req.body.latitude != null || req.body.longitude != null) {
-      updates.location = point(req.body.latitude, req.body.longitude);
-    }
-    const beneficiary = await Beneficiary.findById(req.params.id);
-    if (!beneficiary) {
-      return res.status(404).json({
-        success: false,
-        message: 'Beneficiary not found'
-      });
-    }
-
-    beneficiary.set(updates);
-    await beneficiary.updateVulnerabilityScore();
-    res.json({
-      success: true,
-      message: 'Beneficiary updated successfully',
-      beneficiary
-    });
-
-  } catch (error) {
-    console.error('Update beneficiary error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error updating beneficiary',
-      error: error.message
-    });
+exports.update = endpoint(req => transaction(async () => {
+  if ('status' in req.body && req.user.role !== 'admin') reject(403, 'Only admins can change household status');
+  if ('status' in req.body && !['active', 'relocated', 'deceased'].includes(req.body.status)) {
+    reject(400, 'Use a valid household status or the separate review and archive actions');
   }
-};
+  // Fields that can be updated
+  const allowedUpdates = [
+    'name', 'age', 'gender', 'phone', 'familySize', 'dependents',
+    'address', 'needs', 'notes', 'status'
+  ];
+
+  // Filter request body to only allowed fields
+  const updates = {};
+  Object.keys(req.body).forEach(key => {
+    if (allowedUpdates.includes(key)) {
+      updates[key] = req.body[key];
+    }
+  });
+
+  if (req.body.latitude != null || req.body.longitude != null) {
+    updates.location = point(req.body.latitude, req.body.longitude);
+  }
+  const beneficiary = await Beneficiary.findById(req.params.id);
+  if (!beneficiary) reject(404, 'Beneficiary not found');
+  if (updates.status && updates.status !== 'active') await checkOpenWork(beneficiary.id);
+  beneficiary.set(updates);
+  await beneficiary.updateVulnerabilityScore();
+  return { success: true, message: 'Beneficiary updated successfully', beneficiary };
+}), 200);
 
 /**
  * @route   PUT /api/beneficiaries/:id/verify
@@ -368,40 +362,32 @@ exports.verify = async (req, res) => {
   }
 };
 
+async function checkOpenWork(id) {
+  if (await Resource.exists({ 'reservations.beneficiary': id })) {
+    reject(409, 'Release reserved stock before closing this household');
+  }
+  if (await Delivery.exists({ beneficiary: id, status: { $in: ['PACKED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'] } })) {
+    reject(409, 'Complete or cancel active shipments before closing this household');
+  }
+}
+
 /**
  * @route   DELETE /api/beneficiaries/:id
  * @desc    Delete beneficiary (soft delete - mark as invalid)
  * @access  Private (Admin only)
  */
-exports.deleteBeneficiary = async (req, res) => {
-  try {
-    const beneficiary = await Beneficiary.findByIdAndUpdate(
-      req.params.id,
-      { status: 'invalid' },
-      { new: true }
-    );
-
-    if (!beneficiary) {
-      return res.status(404).json({
-        success: false,
-        message: 'Beneficiary not found'
-      });
-    }
-
-    res.json({
-      success: true,
-      message: 'Beneficiary deleted successfully'
-    });
-
-  } catch (error) {
-    console.error('Delete beneficiary error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error deleting beneficiary',
-      error: error.message
-    });
+exports.deleteBeneficiary = endpoint(req => transaction(async () => {
+  const household = await Beneficiary.findById(req.params.id).select('status');
+  if (!household) reject(404, 'Beneficiary not found');
+  if (household.status !== 'invalid') {
+    await checkOpenWork(household.id);
+    await Beneficiary.updateOne({ _id: household.id }, { $set: { status: 'invalid' } });
+    await Ledger.addBlock('system_event', {
+      beneficiaryId: household.id, previousStatus: household.status, status: 'invalid'
+    }, req.user.id, 'Household archived');
   }
-};
+  return { success: true, message: 'Beneficiary archived' };
+}), 200);
 
 /**
  * @route   GET /api/beneficiaries/stats/overview
@@ -410,82 +396,24 @@ exports.deleteBeneficiary = async (req, res) => {
  */
 exports.getStats = async (req, res) => {
   try {
-    // Total counts by status
-    const statusCounts = await Beneficiary.aggregate([
-      {
-        $group: {
-          _id: '$status',
-          count: { $sum: 1 }
-        }
-      }
+    const [stats] = await Beneficiary.aggregate([
+      { $match: Beneficiary.activeFilter() },
+      { $facet: {
+        byStatus: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
+        byVerification: [{ $group: { _id: '$verified', count: { $sum: 1 } } }],
+        byAidReceived: [{ $group: {
+          _id: '$aidReceived', count: { $sum: 1 }, totalAidCount: { $sum: '$aidCount' }
+        } }],
+        byDistrict: [
+          { $group: { _id: '$address.district', count: { $sum: 1 } } },
+          { $sort: { count: -1, _id: 1 } },
+          { $limit: 10 }
+        ],
+        byPriority: [{ $group: { _id: '$priorityLevel', count: { $sum: 1 } } }]
+      } }
     ]);
-
-    // Verification stats
-    const verificationStats = await Beneficiary.aggregate([
-      {
-        $group: {
-          _id: '$verified',
-          count: { $sum: 1 }
-        }
-      }
-    ]);
-
-    // Aid received stats
-    const aidStats = await Beneficiary.aggregate([
-      {
-        $group: {
-          _id: '$aidReceived',
-          count: { $sum: 1 },
-          totalAidCount: { $sum: '$aidCount' }
-        }
-      }
-    ]);
-
-    // By district
-    const districtCounts = await Beneficiary.aggregate([
-      {
-        $group: {
-          _id: '$address.district',
-          count: { $sum: 1 }
-        }
-      },
-      { $sort: { count: -1 } },
-      { $limit: 10 }
-    ]);
-
-    // Priority distribution
-    const priorityCounts = await Beneficiary.aggregate([
-      {
-        $project: {
-          priority: {
-            $cond: [
-              { $gt: [{ $size: { $ifNull: ['$needs', []] } }, 0] },
-              { $arrayElemAt: ['$needs.priority', 0] },
-              'none'
-            ]
-          }
-        }
-      },
-      {
-        $group: {
-          _id: '$priority',
-          count: { $sum: 1 }
-        }
-      }
-    ]);
-
-    res.json({
-      success: true,
-      stats: {
-        byStatus: statusCounts,
-        byVerification: verificationStats,
-        byAidReceived: aidStats,
-        byDistrict: districtCounts,
-        byPriority: priorityCounts,
-        total: await Beneficiary.countDocuments()
-      }
-    });
-
+    stats.total = stats.byStatus[0]?.count ?? 0;
+    res.json({ success: true, stats });
   } catch (error) {
     console.error('Get stats error:', error);
     res.status(500).json({
@@ -516,7 +444,7 @@ exports.searchNearby = async (req, res) => {
           $maxDistance: parseInt(maxDistance)
         }
       },
-      status: 'active'
+      ...Beneficiary.activeFilter()
     })
     .limit(parseInt(limit))
     .populate('registeredBy', 'name');
@@ -548,6 +476,7 @@ exports.getEligibleForAid = async (req, res) => {
   try {
     const beneficiaries = await Beneficiary.find({
       status: 'active',
+      'duplicateReview.status': { $nin: ['duplicate', 'pending'] },
       $or: [
         { aidReceived: false },
         {
@@ -560,7 +489,7 @@ exports.getEligibleForAid = async (req, res) => {
         }
       ]
     })
-    .sort({ 'needs.priority': -1 })
+    .sort({ vulnerabilityScore: -1, registrationDate: 1 })
     .limit(100)
     .populate('registeredBy', 'name');
 
@@ -588,6 +517,7 @@ exports.getEligibleForAid = async (req, res) => {
 exports.getReviews = async (req, res) => {
   try {
     const beneficiaries = await Beneficiary.find({
+      status: 'active',
       'duplicateReview.status': { $in: ['pending', 'possible'] }
     })
     .populate('duplicateReview.matchedBeneficiaryId', 'name phone address biometric.faceImagePath nationalId')
@@ -641,87 +571,38 @@ exports.getReviews = async (req, res) => {
  * @desc    Resolve a duplicate review (cleared or duplicate)
  * @access  Private (NGO, Admin)
  */
-exports.resolveReview = async (req, res) => {
-  try {
-    const { decision, note } = req.body;
+exports.resolveReview = endpoint(req => transaction(async () => {
+  const { decision, note } = req.body;
+  if (!['cleared', 'duplicate'].includes(decision)) reject(400, 'Invalid review decision');
+  if (typeof note !== 'string' || note.trim().length < 10) reject(400, 'Provide a review note of at least 10 characters');
 
-    if (!['cleared', 'duplicate'].includes(decision)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid decision. Must be "cleared" or "duplicate"'
-      });
-    }
-
-    if (!note || typeof note !== 'string' || note.trim().length < 10) {
-      return res.status(400).json({
-        success: false,
-        message: 'Review note is required and must be at least 10 characters long'
-      });
-    }
-
-    const beneficiary = await Beneficiary.findById(req.params.id);
-    if (!beneficiary) {
-      return res.status(404).json({
-        success: false,
-        message: 'Beneficiary not found'
-      });
-    }
-
-    // Return 409 if status is not pending or possible
-    const currentStatus = beneficiary.duplicateReview?.status;
-    if (!['pending', 'possible'].includes(currentStatus)) {
-      return res.status(409).json({
-        success: false,
-        message: `Cannot resolve review: status is currently "${currentStatus}", expected "pending" or "possible"`
-      });
-    }
-
-    const matchedId = beneficiary.duplicateReview?.matchedBeneficiaryId;
-
-    // Update duplicateReview fields only
-    beneficiary.duplicateReview.status = decision;
-    beneficiary.duplicateReview.reviewedBy = req.user.id;
-    beneficiary.duplicateReview.reviewedAt = new Date();
-    beneficiary.duplicateReview.reviewNote = note.trim();
-
-    await beneficiary.save();
-
-    // Write one ledger block of type duplicate_review_resolved
-    // (Must NOT contain face images or embeddings)
-    let ledgerEntry = null;
-    try {
-      ledgerEntry = await Ledger.addBlock(
-        'duplicate_review_resolved',
-        {
-          beneficiaryId: beneficiary._id,
-          matchedBeneficiaryId: matchedId || null,
-          decision,
-          reviewedBy: req.user.id,
-          timestamp: new Date()
-        },
-        req.user.id,
-        `Duplicate review for ${beneficiary.name} resolved as ${decision} by ${req.user.name || req.user.email}`
-      );
-    } catch (ledgerErr) {
-      console.error('Ledger error on duplicate review resolve:', ledgerErr);
-    }
-
-    res.json({
-      success: true,
-      message: `Duplicate review resolved as ${decision}`,
-      beneficiary: {
-        _id: beneficiary._id,
-        name: beneficiary.name,
-        duplicateReview: beneficiary.duplicateReview
-      },
-      ledgerHash: ledgerEntry?.hash
-    });
-  } catch (error) {
-    console.error('Resolve review error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error resolving duplicate review',
-      error: error.message
-    });
+  const beneficiary = await Beneficiary.findById(req.params.id);
+  if (!beneficiary) reject(404, 'Beneficiary not found');
+  if (beneficiary.status !== 'active' || !['pending', 'possible'].includes(beneficiary.duplicateReview?.status)) {
+    reject(409, 'This household is no longer awaiting review');
   }
-};
+
+  const reviewedAt = new Date();
+  Object.assign(beneficiary.duplicateReview, {
+    status: decision, reviewedBy: req.user.id, reviewedAt, reviewNote: note.trim()
+  });
+  if (decision === 'duplicate') {
+    await checkOpenWork(beneficiary.id);
+    beneficiary.status = 'duplicate';
+  }
+  await beneficiary.save();
+  const entry = await Ledger.addBlock('duplicate_review_resolved', {
+    beneficiaryId: beneficiary._id,
+    matchedBeneficiaryId: beneficiary.duplicateReview.matchedBeneficiaryId || null,
+    decision,
+    reviewedBy: req.user.id,
+    timestamp: reviewedAt
+  }, req.user.id, 'Duplicate review resolved as ' + decision);
+
+  return {
+    success: true,
+    message: 'Duplicate review resolved as ' + decision,
+    beneficiary: { _id: beneficiary._id, name: beneficiary.name, duplicateReview: beneficiary.duplicateReview },
+    ledgerHash: entry.hash
+  };
+}), 200);

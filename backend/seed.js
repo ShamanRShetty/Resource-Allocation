@@ -3,17 +3,15 @@
  * Realistic locations in cyclone-affected coastal Odisha
  */
 
-require('dotenv').config();
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
+const { distributeRecord } = require('./controllers/aidController');
+const { report } = require('./routes/recovery');
 
 // Import models
 const User = require('./models/User');
 const Beneficiary = require('./models/Beneficiary');
 const Resource = require('./models/Resource');
-const AidLog = require('./models/AidLog');
 const Ledger = require('./models/Ledger');
-const Loss = require('./models/Loss');
 
 // Indian Realistic Locations - Cyclone-affected coastal Odisha
 const indianBeneficiaryBases = [
@@ -41,29 +39,6 @@ const getIndianLocation = (index) => {
 
 // Warehouse in Bhubaneswar (capital & logistics hub)
 const warehouseCoordinates = [85.8245, 20.2961]; // Biju Patnaik International Airport area
-
-// Connect to MongoDB
-const connectDB = async () => {
-  try {
-    await mongoose.connect(process.env.MONGO_URI);
-    console.log('MongoDB connected for seeding');
-  } catch (error) {
-    console.error('MongoDB connection error:', error.message);
-    process.exit(1);
-  }
-};
-
-// Clear existing data
-const clearData = async () => {
-  console.log('Clearing existing data...');
-  await User.deleteMany({});
-  await Beneficiary.deleteMany({});
-  await Resource.deleteMany({});
-  await AidLog.deleteMany({});
-  await Ledger.deleteMany({});
-  await Loss.deleteMany({});
-  console.log('Existing data cleared');
-};
 
 // Create test users (unchanged)
 const createUsers = async () => {
@@ -117,14 +92,19 @@ const createBeneficiaries = async (fieldWorkerId) => {
         }
       ],
       registeredBy: fieldWorkerId,
-      verified: i <= 6,
-      aidReceived: i <= 4,
-      aidCount: i <= 4 ? 1 : 0,
-      lastAidDate: i <= 4 ? new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) : null
+      verified: i <= 6
     });
   }
 
-  const created = await Beneficiary.insertMany(beneficiaries);
+  const created = [];
+  for (const fields of beneficiaries) {
+    const household = new Beneficiary(fields);
+    await household.updateVulnerabilityScore();
+    await Ledger.addBlock('beneficiary_registration', {
+      beneficiaryId: household.id, registeredBy: fieldWorkerId, timestamp: new Date()
+    }, fieldWorkerId, 'Sample household registered');
+    created.push(household);
+  }
   console.log(`Created ${created.length} beneficiaries in Odisha, India`);
   return created;
 };
@@ -182,7 +162,7 @@ const createResources = async (donorId, adminId) => {
     },
     {
       name: 'Hygiene Kits',
-      type: 'medicine',
+      type: 'hygiene',
       subType: 'Sanitation',
       description: 'Soap, sanitizer, masks, sanitary pads',
       quantity: 600,
@@ -212,104 +192,52 @@ const createResources = async (donorId, adminId) => {
     }
   ];
 
-  const created = await Resource.insertMany(resources);
+  const created = await Resource.create(resources);
   console.log(`Created ${created.length} resources`);
   return created;
 };
 
-// Rest of your functions remain UNCHANGED
-const createAidLogs = async (beneficiaries, resources, fieldWorkerId, donorId) => {
-  console.log('Creating test aid logs...');
-  const aidLogs = [];
-  for (let i = 0; i < 3; i++) {
-    const beneficiary = beneficiaries[i];
-    const resource = resources[i];
-    aidLogs.push({
-      beneficiary: beneficiary._id,
-      beneficiarySnapshot: { name: beneficiary.name, nationalId: beneficiary.nationalId },
-      items: [{ resourceId: resource._id, itemType: resource.type, itemName: resource.name, quantity: 2, unit: resource.unit, estimatedValue: resource.unitValue * 2 }],
-      totalValue: resource.unitValue * 2,
-      distributedBy: fieldWorkerId,
-      distributionDate: new Date(Date.now() - (10 - i) * 24 * 60 * 60 * 1000),
-      distributionSite: 'Puri Relief Camp',
-      verificationMethod: 'manual',
-      donor: donorId,
-      status: 'completed'
-    });
-  }
-  const created = await AidLog.insertMany(aidLogs);
-  console.log(`Created ${created.length} aid logs`);
-  return created;
-};
-
-const createGenesisBlock = async () => {
-  console.log('Creating genesis block...');
-  try {
-    const genesis = await Ledger.createGenesisBlock();
-    console.log(`Genesis block created: ${genesis.hash.substring(0, 16)}...`);
-    return genesis;
-  } catch (error) {
-    if (error.message === 'Genesis block already exists') {
-      console.log('Genesis block already exists');
-      return await Ledger.getGenesisBlock();
+// Never seed the application database, even when MONGO_URI is set.
+async function seedSample() {
+  const { db, name } = mongoose.connection;
+  if (!/^resilience_sample(_[a-f0-9]+)?$/.test(name)) throw new Error('Expected a sample database');
+  for (const collection of await db.collections()) {
+    if (await collection.findOne({}, { projection: { _id: 1 } })) {
+      throw new Error('Sample database is not empty. No records changed.');
     }
-    throw error;
   }
-};
+  await Promise.all(Object.values(mongoose.models).map(model => model.init()));
+  const users = await createUsers();
+  const admin = users.find(u => u.role === 'admin');
+  const worker = users.find(u => u.role === 'field_worker');
+  const donor = users.find(u => u.role === 'donor');
+  const households = await createBeneficiaries(worker.id);
+  const stock = await createResources(donor.id, admin.id);
 
-const createLosses = async (beneficiaries, fieldWorkerId) => {
-  console.log('Creating sample loss reports...');
-  const losses = [
-    {
-      type: 'home_damaged',
-      severity: 'severe',
-      beneficiary: beneficiaries[0]._id,
-      affectedPerson: { name: beneficiaries[0].name },
-      propertyDetails: { propertyType: 'residential', description: 'Kutcha house completely destroyed', estimatedValue: 300000 },
-      description: 'House destroyed due to cyclone storm surge',
-      location: { type: 'Point', coordinates: warehouseCoordinates },
-      reportedBy: fieldWorkerId,
-      incidentDate: new Date(Date.now() - 20 * 24 * 60 * 60 * 1000),
-      verified: true
-    }
-  ];
-  const created = await Loss.insertMany(losses);
-  console.log(`Created ${created.length} loss reports`);
-  return created;
-};
-
-// Main seed function
-const seedDatabase = async () => {
-  try {
-    console.log('\nStarting INDIA database seeding (Odisha Cyclone Response)...\n');
-    await connectDB();
-    await clearData();
-
-    const users = await createUsers();
-    const admin = users.find(u => u.role === 'admin');
-    const fieldWorker = users.find(u => u.role === 'field_worker');
-    const donor = users.find(u => u.role === 'donor');
-
-    const beneficiaries = await createBeneficiaries(fieldWorker._id);
-    const resources = await createResources(donor._id, admin._id);
-
-    await createAidLogs(beneficiaries, resources, fieldWorker._id, donor._id);
-    await createGenesisBlock();
-    await createLosses(beneficiaries, fieldWorker._id);
-
-    console.log('\nDatabase seeding completed successfully! (INDIA - ODISHA)\n');
-    console.log('Test Accounts:');
-    console.log('   Admin:        admin@test.com / admin123');
-    console.log('   Field Worker: field@test.com / field123');
-    console.log('   NGO Manager:  ngo@test.com / ngo123');
-    console.log('   Donor:        donor@test.com / donor123');
-    console.log('\nMap will now show real locations in coastal Odisha\n');
-
-    process.exit(0);
-  } catch (error) {
-    console.error('\nSeeding error:', error);
-    process.exit(1);
+  // Use the same stock, priority and audit updates as a real handover.
+  for (const item of stock.slice(0, 3)) {
+    const household = households.find(h => h.needs[0].type === item.type);
+    await distributeRecord({ user: worker, body: {
+      beneficiaryId: household.id, items: [{ resourceId: item.id, quantity: 2 }],
+      verificationMethod: 'manual', notes: 'Simulated household check',
+      distributionSite: 'Puri Relief Camp'
+    } });
   }
-};
+  await report({ user: worker, body: {
+    beneficiaryId: households[0].id, type: 'home_damaged', severity: 'severe',
+    description: 'House damaged during cyclone', recoveryNeeds: ['housing'],
+    incidentDate: new Date(Date.now() - 20 * 86400000)
+  } });
+}
 
-seedDatabase();
+module.exports = seedSample;
+if (require.main === module) {
+  mongoose.connect('mongodb://127.0.0.1:27018/resilience_sample?directConnection=true')
+    .then(seedSample)
+    .then(() => console.log('Created synthetic data in resilience_sample.'))
+    .catch(error => {
+      console.error(error.message);
+      process.exitCode = 1;
+    })
+    .finally(() => mongoose.disconnect());
+}

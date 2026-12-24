@@ -30,7 +30,7 @@ router.get('/dashboard', async (req, res) => {
     // Get recent escalations (beneficiaries updated in last 24h with HIGH/CRITICAL)
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const recentEscalations = await Beneficiary.find({
-      status: 'active',
+      ...Beneficiary.activeFilter(),
       priorityLevel: { $in: ['CRITICAL', 'HIGH'] },
       lastScoreUpdate: { $gte: yesterday }
     })
@@ -41,7 +41,7 @@ router.get('/dashboard', async (req, res) => {
     // Get overdue deliveries
     const now = new Date();
     const overdue = await Beneficiary.countDocuments({
-      status: 'active',
+      ...Beneficiary.activeFilter(),
       estimatedDelivery: { $lt: now },
       aidReceived: false
     });
@@ -85,7 +85,7 @@ router.get('/by-level/:level', async (req, res) => {
     const skip = (parseInt(page) - 1) * parseInt(limit);
     
     const beneficiaries = await Beneficiary.find({
-      status: 'active',
+      ...Beneficiary.activeFilter(),
       priorityLevel: level
     })
     .sort({ vulnerabilityScore: -1, estimatedDelivery: 1 })
@@ -95,7 +95,7 @@ router.get('/by-level/:level', async (req, res) => {
     .select('-biometric.faceEmbedding');
     
     const total = await Beneficiary.countDocuments({
-      status: 'active',
+      ...Beneficiary.activeFilter(),
       priorityLevel: level
     });
     
@@ -186,7 +186,7 @@ router.get('/map-data', async (req, res) => {
     const { priorityLevel, bounds } = req.query;
     
     const query = {
-      status: 'active',
+      ...Beneficiary.activeFilter(),
       'location.coordinates': { $exists: true, $ne: [0, 0] }
     };
     
@@ -237,7 +237,7 @@ router.get('/stats', async (req, res) => {
     
     // Score distribution histogram
     const scoreHistogram = await Beneficiary.aggregate([
-      { $match: { status: 'active' } },
+      { $match: Beneficiary.activeFilter() },
       {
         $bucket: {
           groupBy: '$vulnerabilityScore',
@@ -262,7 +262,7 @@ router.get('/stats', async (req, res) => {
       endOfDay.setHours(23, 59, 59, 999);
       
       const count = await Beneficiary.countDocuments({
-        status: 'active',
+        ...Beneficiary.activeFilter(),
         estimatedDelivery: {
           $gte: startOfDay,
           $lte: endOfDay

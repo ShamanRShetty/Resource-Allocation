@@ -7,6 +7,7 @@
     "start": "node server.js",
     "test": "node --test test/relief.test.js",
     "dev": "nodemon server.js",
+    "review:data": "node review-data.js",
     "seed": "node seed.js"
   },
   "keywords": [

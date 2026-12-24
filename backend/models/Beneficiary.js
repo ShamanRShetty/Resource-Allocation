@@ -50,12 +50,16 @@ const BeneficiarySchema = new mongoose.Schema({
   familySize: {
     type: Number,
     default: 1,
+    required: true,
+    validate: Number.isSafeInteger,
     min: [1, 'Family size must be at least 1']
   },
   
   dependents: {
     type: Number,
     default: 0,
+    required: true,
+    validate: Number.isSafeInteger,
     min: [0, 'Dependents cannot be negative']
   },
   
@@ -294,6 +298,15 @@ const BeneficiarySchema = new mongoose.Schema({
 // INDEXES FOR PRIORITY QUERIES
 // ========================================
 
+BeneficiarySchema.pre('validate', function () {
+  if (this.dependents > this.familySize) this.invalidate('dependents', 'Check household size');
+});
+
+// Older decisions may have set only the review flag.
+BeneficiarySchema.statics.activeFilter = function () {
+  return { status: 'active', 'duplicateReview.status': { $ne: 'duplicate' } };
+};
+
 BeneficiarySchema.index({ location: '2dsphere' });
 BeneficiarySchema.index({ registrationDate: -1 });
 BeneficiarySchema.index({ status: 1 });
@@ -309,7 +322,7 @@ BeneficiarySchema.index({ status: 1, vulnerabilityScore: -1 }); // Active + sort
 // ========================================
 
 BeneficiarySchema.methods.isEligibleForAid = function() {
-  if (this.status !== 'active') return false;
+  if (this.status !== 'active' || this.duplicateReview?.status === 'duplicate') return false;
   if (!this.aidReceived) return true;
   const daysSinceLastAid = (Date.now() - this.lastAidDate) / (1000 * 60 * 60 * 24);
   return daysSinceLastAid >= 7;
@@ -489,7 +502,7 @@ BeneficiarySchema.methods.updateVulnerabilityScore = async function() {
  * Update scores for all active beneficiaries (for cron job)
  */
 BeneficiarySchema.statics.updateAllVulnerabilityScores = async function() {
-  const beneficiaries = await this.find({ status: 'active' });
+  const beneficiaries = await this.find(this.activeFilter());
   
   const results = {
     updated: 0,
@@ -527,7 +540,7 @@ BeneficiarySchema.statics.updateAllVulnerabilityScores = async function() {
  */
 BeneficiarySchema.statics.getPriorityStats = async function() {
   const stats = await this.aggregate([
-    { $match: { status: 'active' } },
+    { $match: this.activeFilter() },
     {
       $group: {
         _id: '$priorityLevel',

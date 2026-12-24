@@ -19,7 +19,19 @@ npm run demo
 
 Open `http://127.0.0.1:5173/login` on the same computer. Use the quick-login buttons to switch between the administrator, field worker, NGO and donor accounts. Sign out before switching. The local server serves the production build so offline reload works. Stop the process with Ctrl+C. The MongoDB container stays available until you run `docker stop relief-rs`.
 
-The demo creates missing accounts in `resilience_demo` on the local replica set at port 27018. It keeps existing records and generates a new signing key each time it starts. Sign in again after restarting. Use synthetic data only. The demo credentials are public and the build is for loopback use only. Build again without `VITE_DEMO` for other environments. The older `backend/seed.js` deletes collections and is unnecessary here.
+The demo creates missing accounts in `resilience_demo` on the local replica set at port 27018. It keeps existing records and generates a new signing key each time it starts. Sign in again after restarting. Use synthetic data only. The demo credentials are public and the build is for loopback use only. Build again without `VITE_DEMO` for other environments. Optional sample data is separate. After starting the replica set, `npm --prefix backend run seed` populates only the local `resilience_sample` database on port 27018. It ignores `MONGO_URI` and refuses to overwrite existing data. The demo still uses `resilience_demo`.
+
+## Review registrations safely
+
+Set `MONGO_URI` privately in the environment or in the ignored `backend/.env` file. Include the application database name in the URI and use a database account with read-only access. Run the following command from the repository root.
+
+```sh
+npm --prefix backend run review:data
+```
+
+The command scans households and user accounts. It lists IDs, dates and reasons for review, followed by counts. To inspect flagged names on a trusted local screen, append `-- --show-names`. Keep the output private. Missing optional contact, GPS, national ID or biometric data alone does not flag a registration. The checks recognize a limited set of placeholder names and invalid or missing fields. Review individual matches with the original registrant before acting.
+
+The command makes no changes. For a confirmed unwanted household, the administrator API supports `DELETE /api/beneficiaries/:id`. This archives the household, records an audit entry and preserves history. Resolve open reservations and shipments first. Archiving retains personal data and the registered national ID. It does not erase the record or make the ID available for reuse.
 
 ## Walk through one relief operation
 

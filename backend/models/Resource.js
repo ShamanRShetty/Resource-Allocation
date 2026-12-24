@@ -230,6 +230,7 @@ ResourceSchema.set('toObject', { virtuals: true });
 // ========================================
 
 ResourceSchema.index({ type: 1, status: 1 });
+ResourceSchema.index({ 'reservations.beneficiary': 1 });
 ResourceSchema.index({ donor: 1 });
 ResourceSchema.index({ expiryDate: 1 });
 ResourceSchema.index({ status: 1, priority: -1 });

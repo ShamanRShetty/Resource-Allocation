@@ -127,6 +127,7 @@ test('field registration, recovery, inventory, retry and audit', async (t) => {
   await call('logistics/allocate', hold, 200);
   assert.equal(await available(), 7);
   await call('logistics/allocate', hold, 409);
+  await call('beneficiaries/' + id, undefined, 409, 'DELETE');
   await call('logistics/allocate', { ...hold, release: true }, 200);
   assert.equal(await available(), 10);
   const item = { resourceId: stock.id, quantity: 3 };
@@ -153,6 +154,7 @@ test('field registration, recovery, inventory, retry and audit', async (t) => {
     beneficiaryId: id,
     origin: { coordinates: [45.1, 0] }
   });
+  await call('beneficiaries/' + id, undefined, 409, 'DELETE');
   const track = 'tracking/' + tracking.trackingId;
   await call(track + '/status', { status: 'DELIVERED' }, 409, 'PUT');
   await call(track + '/status', { status: 'IN_TRANSIT' }, 403, 'PUT', donor);
@@ -177,5 +179,83 @@ test('field registration, recovery, inventory, retry and audit', async (t) => {
   assert.equal(receipt.transaction.beneficiary, undefined);
   const trace = await call('donor/track/' + stock.id, undefined, 200, 'GET', donor);
   assert.equal(trace.resource.distributedQuantity, 3);
+  await t.test('duplicate decisions and audit records commit together, once', async () => {
+    const household = await Beneficiary.create({
+      name: 'Review example', registeredBy: admin.id,
+      duplicateReview: { status: 'pending', matchedBeneficiaryId: id }
+    });
+    const path = 'beneficiaries/' + household.id + '/review';
+    const decision = { decision: 'duplicate', note: 'Confirmed by supervisor' };
+    const append = Ledger.addBlock;
+    try {
+      Ledger.addBlock = async () => { throw new Error('Simulated audit outage'); };
+      await call(path, decision, 500, 'PUT');
+    } finally {
+      Ledger.addBlock = append;
+    }
+    assert.equal((await Beneficiary.findById(household.id)).duplicateReview.status, 'pending');
+    const statuses = await Promise.all([1, 2].map(async () => {
+      const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/' + path, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify(decision)
+      });
+      return response.status;
+    }));
+    assert.deepEqual(statuses.sort(), [200, 409]);
+    assert.equal(await Ledger.countDocuments({ transactionType: 'duplicate_review_resolved' }), 1);
+    assert.equal((await Beneficiary.findById(household.id)).status, 'duplicate');
+  });
+
+  await t.test('invalid and duplicate households are excluded from operational totals', async () => {
+    const record = await call('beneficiaries', { name: 'Archive example' });
+    const path = 'beneficiaries/' + record.beneficiary._id;
+    await call(path, undefined, 200, 'DELETE');
+    const active = await Beneficiary.countDocuments({ status: 'active' });
+    const { stats } = await call('beneficiaries/stats/overview', undefined, 200, 'GET');
+    assert.equal(stats.total, active);
+    assert.equal((await call('beneficiaries', undefined, 200, 'GET')).total, active);
+    assert.equal((await call('stats', undefined, 200, 'GET')).beneficiaries, active);
+  });
+
+  await t.test('household sizes are whole numbers and edits preserve valid counts', async () => {
+    await call('beneficiaries', { name: 'Fractional', familySize: 1.5 }, 400);
+    await call('beneficiaries/' + id, { dependents: 5, familySize: 2 }, 400, 'PUT');
+    await call('beneficiaries/' + id, { status: 'invalid' }, 403, 'PUT', worker);
+    await call('beneficiaries?page=0', undefined, 400, 'GET');
+    await call('beneficiaries?limit=0', undefined, 400, 'GET');
+  });
   assert.equal((await Ledger.verifyChain()).valid, true);
+});
+
+test('sample data reconciles with inventory and cannot overwrite existing records', async (t) => {
+  const dbName = 'resilience_sample_' + randomUUID().replaceAll('-', '');
+  await mongoose.connect('mongodb://127.0.0.1:27018/?directConnection=true', { dbName });
+  t.after(async () => {
+    if (mongoose.connection.name === dbName) await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  });
+  const seed = require('../seed');
+  await seed();
+  assert.equal(await Beneficiary.countDocuments({ aidReceived: true }), 3);
+  assert.equal(await AidLog.countDocuments({ status: 'completed' }), 3);
+  assert.equal(await Resource.countDocuments({ distributedQuantity: 2 }), 3);
+  assert.equal(await Ledger.countDocuments({ transactionType: 'aid_distribution' }), 3);
+  assert.equal((await Ledger.verifyChain()).valid, true);
+  const { review, reasonsFor } = require('../review-data');
+  const example = { name: 'अनन्या', familySize: 1, registeredBy: 'example' };
+  assert.deepEqual(reasonsFor('beneficiaries', example), []);
+  assert.deepEqual(reasonsFor('beneficiaries', { ...example, name: 'Test123' }), ['possible placeholder name']);
+  const incomplete = await Beneficiary.collection.insertOne({ name: 'Dummy', phone: 'private-field' });
+  const results = [];
+  await review(mongoose.connection.db, row => results.push(row));
+  const flagged = results.find(row => row.id?.equals(incomplete.insertedId));
+  assert.ok(flagged.reasons.includes('missing registration owner'));
+  assert.equal(flagged.name, undefined);
+  assert.equal(flagged.phone, undefined);
+  assert.equal(results.find(row => row.collection === 'users' && row.scanned).flagged, 0);
+  assert.equal(await Beneficiary.countDocuments(), 11);
+  const original = await User.findOne();
+  await assert.rejects(seed(), /not empty/);
+  assert.ok(await User.exists({ _id: original._id }));
+  assert.equal(await Beneficiary.countDocuments(), 11);
 });
