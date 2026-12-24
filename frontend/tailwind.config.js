@@ -1,3 +1,4 @@
+import colors from 'tailwindcss/colors';
 /**
  * Tailwind CSS Configuration
  * 
@@ -17,17 +18,20 @@ export default {
     extend: {
       // Custom colors for ResilienceHub branding
       colors: {
+        blue: colors.teal,
+        indigo: colors.teal,
+        gray: colors.zinc,
         primary: {
-          50: '#eff6ff',
-          100: '#dbeafe',
-          200: '#bfdbfe',
-          300: '#93c5fd',
-          400: '#60a5fa',
-          500: '#3b82f6',  // Main primary color
-          600: '#2563eb',
-          700: '#1d4ed8',
-          800: '#1e40af',
-          900: '#1e3a8a',
+          50: '#edf8f6',
+          100: '#d7efea',
+          200: '#b4dfd6',
+          300: '#83c9bc',
+          400: '#48ac9b',
+          500: '#208a7d',  // Main primary color
+          600: '#086b61',
+          700: '#08564f',
+          800: '#0b4843',
+          900: '#103b37',
         },
         success: {
           50: '#f0fdf4',

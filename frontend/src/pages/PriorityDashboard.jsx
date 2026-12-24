@@ -164,7 +164,7 @@ const PriorityDashboard = () => {
     const eta = new Date(date);
     const now = new Date();
     
-    if (eta < now) return '⚠️ OVERDUE';
+    if (eta < now) return 'OVERDUE';
     
     return formatDistanceToNow(eta, { addSuffix: true });
   };

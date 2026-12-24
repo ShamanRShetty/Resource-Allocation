@@ -421,12 +421,12 @@ const Register = () => {
     stopCamera();
   };
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-8 px-4">
+    <div className="min-h-screen py-8 px-4">
       <div className="max-w-2xl mx-auto">
         {/* Header */}
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-gray-800">
-            📋 Beneficiary Registration
+            Beneficiary Registration
           </h1>
           <p className="text-gray-600 mt-2">
             Register disaster-affected individuals for aid distribution
@@ -462,7 +462,6 @@ const Register = () => {
           {/* Submit Message */}
           {submitMessage.needsReview && (
             <div className="mb-6 p-4 rounded-lg bg-yellow-50 text-yellow-800 border border-yellow-300 flex items-start text-sm">
-              <span className="mr-2 text-base">⚠️</span>
               <div>
                 <strong>Possible duplicate. An NGO or admin will review. Aid is paused until then.</strong>
               </div>
@@ -482,14 +481,14 @@ const Register = () => {
           {/* ==================== CAMERA SECTION (FIXED) ==================== */}
           <div className="mb-8">
             <label className="block text-lg font-semibold text-gray-700 mb-3">
-              📷 Face Photo Capture
+              Face Photo Capture
             </label>
             
             <div className="bg-gray-100 rounded-xl p-4">
               {/* Camera Error Message */}
               {cameraError && (
                 <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-lg text-sm">
-                  ⚠️ {cameraError}
+                  {cameraError}
                 </div>
               )}
 
@@ -534,7 +533,7 @@ const Register = () => {
                     onClick={startCamera}
                     className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2"
                   >
-                    <span>📷</span> Start Camera
+                    Start Camera
                   </button>
                 )}
 
@@ -545,7 +544,7 @@ const Register = () => {
                       onClick={capturePhoto}
                       className="px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2"
                     >
-                      <span>📸</span> Capture Photo
+                      Capture Photo
                     </button>
                     <button
                       type="button"
@@ -563,14 +562,14 @@ const Register = () => {
                     onClick={retakePhoto}
                     className="px-6 py-3 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 transition-colors flex items-center gap-2"
                   >
-                    <span>🔄</span> Retake Photo
+                    Retake Photo
                   </button>
                 )}
               </div>
 
               {capturedImage && (
                 <p className="text-center text-green-600 mt-3 font-medium">
-                  ✅ Photo captured successfully!
+                  Photo captured successfully!
                 </p>
               )}
             </div>
@@ -579,7 +578,7 @@ const Register = () => {
           {/* ==================== GPS LOCATION SECTION (FIXED) ==================== */}
           <div className="mb-8">
             <label className="block text-lg font-semibold text-gray-700 mb-3">
-              📍 Location Details
+              Location Details
             </label>
             
             <div className="bg-gray-100 rounded-xl p-4">
@@ -604,7 +603,6 @@ const Register = () => {
                   </>
                 ) : (
                   <>
-                    <span>🛰️</span>
                     <span>Auto-Detect Location</span>
                   </>
                 )}
@@ -613,14 +611,14 @@ const Register = () => {
               {/* GPS Error Message */}
               {gpsError && (
                 <div className="mt-3 p-3 bg-red-100 text-red-700 rounded-lg text-sm">
-                  ⚠️ {gpsError}
+                  {gpsError}
                 </div>
               )}
 
               {/* Coordinates Display */}
               {formData.location.coordinates.lat != null && (
                 <div className="mt-3 p-3 bg-blue-50 rounded-lg text-sm">
-                  <span className="font-medium">📍 Coordinates: </span>
+                  <span className="font-medium">Coordinates: </span>
                   {formData.location.coordinates.lat.toFixed(6)}, 
                   {formData.location.coordinates.lng.toFixed(6)}
                 </div>
@@ -690,7 +688,7 @@ const Register = () => {
           {/* ==================== PERSONAL INFORMATION ==================== */}
           <div className="mb-8">
             <h3 className="text-lg font-semibold text-gray-700 mb-4">
-              👤 Personal Information
+              Personal Information
             </h3>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -807,7 +805,7 @@ const Register = () => {
           {/* ==================== NEEDS SELECTION ==================== */}
           <div className="mb-8">
             <h3 className="text-lg font-semibold text-gray-700 mb-4">
-              🆘 Immediate Needs
+              Immediate Needs
             </h3>
             
             <div className="flex flex-wrap gap-2">
@@ -815,10 +813,11 @@ const Register = () => {
                 <button
                   key={need}
                   type="button"
+                  aria-pressed={formData.needs.includes(need)}
                   onClick={() => handleNeedsChange(need)}
                   className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
                     formData.needs.includes(need)
-                      ? 'bg-blue-600 text-white'
+                      ? 'bg-primary-600 text-white'
                       : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
                   }`}
                 >
@@ -835,7 +834,7 @@ const Register = () => {
             className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${
               submitting
                 ? 'bg-gray-400 cursor-not-allowed'
-                : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-lg hover:shadow-xl'
+                : 'bg-primary-600 hover:bg-primary-700 text-white shadow-lg hover:shadow-xl'
             }`}
           >
             {submitting ? (
@@ -847,7 +846,7 @@ const Register = () => {
                 Registering...
               </span>
             ) : (
-              `${isOnline ? '✅ Register Beneficiary' : '💾 Save Offline'}`
+              `${isOnline ? 'Register Beneficiary' : 'Save Offline'}`
             )}
           </button>
         </form>

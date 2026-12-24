@@ -345,7 +345,7 @@ const Logistics = () => {
                     Generating Route...
                   </span>
                 ) : (
-                  `🗺️ Generate Route (${selectedBeneficiaries.length} stops)`
+                  `Generate Route (${selectedBeneficiaries.length} stops)`
                 )}
               </button>
               {selectedBeneficiaries.length < 2 && (

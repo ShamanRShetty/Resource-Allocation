@@ -1,3 +1,5 @@
+import '@fontsource-variable/dm-sans';
+import '@fontsource/source-serif-4/latin-600.css';
 /**
  * Main Entry Point
  * 

@@ -1,3 +1,4 @@
+import Brand from '../components/Brand';
 /**
  * Login Page
  * 
@@ -90,20 +91,12 @@ const Login = () => {
   };
   
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-600 to-primary-800 px-4">
+    <div className="min-h-screen flex items-center justify-center login-screen px-4">
       <div className="max-w-md w-full">
-        {/* Logo and Title */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-white rounded-2xl shadow-lg mb-4">
-            <span className="text-primary-600 font-bold text-3xl">R</span>
-          </div>
-          <h1 className="text-3xl font-bold text-white">ResilienceHub</h1>
-          <p className="text-primary-200 mt-2">Disaster Relief Management System</p>
-        </div>
-        
+        <div className="flex justify-center mb-8"><Brand /></div>
         {/* Login Card */}
         <div className="bg-white rounded-2xl shadow-xl p-8">
-          <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">Welcome Back</h2>
+          <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">Sign in</h2>
           
           {/* Error Alert */}
           {error && (
@@ -215,8 +208,8 @@ const Login = () => {
         </div>
         
         {/* Footer */}
-        <p className="text-center text-primary-200 text-sm mt-6">
-          Offline-First • Secure • Transparent
+        <p className="text-center text-gray-600 text-sm mt-6">
+          ResilienceHub relief operations
         </p>
       </div>
     </div>
