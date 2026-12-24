@@ -1,3 +1,5 @@
+import { getStoredAuth } from './auth';
+import { syncAPI } from './api';
 /**
  * ResilienceHub IndexedDB Helper - Unified offlineQueue (Option B)
  *
@@ -19,6 +21,11 @@
  *   syncedAt?: ISOString
  * }
  */
+
+export function ownerId() {
+  const user = getStoredAuth()?.user;
+  return user?.id || user?._id;
+}
 
 const DB_NAME = 'ResilienceHubDB';
 const DB_VERSION = 3;
@@ -76,8 +83,11 @@ export const saveToOfflineQueue = async (item) => {
   try {
     const db = await openDatabase();
 
+    const owner = ownerId();
+    if (!owner) throw new Error('Sign in before saving field records');
     const record = {
-      offlineId: item.offlineId || generateOfflineId(),
+      owner,
+      offlineId: item.offlineId || item.data?.offlineId || generateOfflineId(),
       // support both naming conventions
       recordType: item.recordType || (item.type === 'beneficiary_registration' ? 'beneficiary' : item.recordType) || undefined,
       type: item.type || (item.recordType === 'beneficiary' ? 'beneficiary_registration' : item.type) || undefined,
@@ -92,10 +102,11 @@ export const saveToOfflineQueue = async (item) => {
       const store = tx.objectStore(STORE_NAME);
       const req = store.add(record);
 
-      req.onsuccess = () => {
-        console.log('[IndexedDB] Saved to offlineQueue id=', req.result, record);
+      tx.oncomplete = () => {
+        window.dispatchEvent(new Event('queue-change'));
         resolve(req.result);
       };
+      tx.onabort = () => reject(tx.error);
       req.onerror = () => {
         console.error('[IndexedDB] saveToOfflineQueue error', req.error);
         reject(req.error);
@@ -121,7 +132,7 @@ export const getOfflineQueue = async (unSyncedOnly = false) => {
       const req = store.getAll();
 
       req.onsuccess = () => {
-        let results = req.result || [];
+        let results = (req.result || []).filter(record => record.owner && record.owner === ownerId());
         if (unSyncedOnly) results = results.filter((r) => !r.synced && (r.status === 'pending' || r.status === undefined));
         resolve(results);
       };
@@ -265,87 +276,30 @@ export const clearAllData = async () => {
    High-level sync function
    --------------------------- */
 
-/**
- * Sync offline items to server.
- * Returns { success: n, failed: m, errors: [...] }
- *
- * The function determines endpoint by:
- * - record.type (like 'beneficiary_registration') OR
- * - record.recordType (like 'beneficiary' / 'aid_log' / 'loss')
- */
-export const syncOfflineData = async () => {
-  const results = { success: 0, failed: 0, errors: [] };
+// Serialize automatic and manual uploads. Only remove records acknowledged by ID.
+let running;
+export function syncOfflineData() {
+  if (!running) running = uploadQueue().finally(() => { running = null; });
+  return running;
+}
 
-  try {
-    const token = localStorage.getItem('token'); // adjust if your auth is different
-    if (!token) {
-      throw new Error('No authentication token found');
-    }
-
-    // fetch unsynced items
-    const queue = await getOfflineQueue(true);
-    console.log('[IndexedDB] Starting sync of', queue.length, 'items');
-
-    for (const record of queue) {
-      try {
-        // Determine endpoint
-        let endpoint = '';
-        const t = record.type || '';
-        const rt = record.recordType || '';
-
-        // Priority: explicit type, then recordType
-        if (t === 'beneficiary_registration' || rt === 'beneficiary') {
-          endpoint = 'http://localhost:5000/api/beneficiaries/register';
-        } else if (t === 'aid_distribution' || rt === 'aid_log') {
-          endpoint = 'http://localhost:5000/api/distribution/record';
-        } else if (t === 'loss_report' || rt === 'loss') {
-          endpoint = 'http://localhost:5000/api/reports/loss';
-        } else {
-          console.warn('[IndexedDB] Unknown record type for syncing', record);
-          results.failed++;
-          results.errors.push({ id: record.id, reason: 'unknown type' });
-          continue;
-        }
-
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`
-          },
-          body: JSON.stringify(record.data)
-        });
-
-        if (res.ok) {
-          await markAsSynced(record.id);
-          results.success++;
-        } else {
-          let errMsg = `HTTP ${res.status}`;
-          try {
-            const body = await res.json();
-            errMsg = body.message || JSON.stringify(body);
-          } catch (_e) {}
-          results.failed++;
-          results.errors.push({ id: record.id, status: res.status, message: errMsg });
-          console.error('[IndexedDB] Sync failed for', record.id, errMsg);
-        }
-      } catch (itemErr) {
-        results.failed++;
-        results.errors.push({ id: record.id, message: itemErr.message || String(itemErr) });
-        console.error('[IndexedDB] Sync item error', record.id, itemErr);
-      }
-    }
-
-    // remove synced items
-    await clearSyncedItems();
-
-    console.log('[IndexedDB] Sync completed', results);
-    return results;
-  } catch (err) {
-    console.error('[IndexedDB] syncOfflineData failed', err);
-    throw err;
+async function uploadQueue() {
+  const queue = await getOfflineQueue(true);
+  const errors = [];
+  let count = 0;
+  for (const record of queue) {
+    if (record.owner !== ownerId()) break;
+    const { data } = await syncAPI.upload([record], getDeviceId());
+    const { success, duplicates, failed } = data.results;
+    if ([...success, ...duplicates].some(item => item.offlineId === record.offlineId)) {
+      await deleteFromOfflineQueue(record.id);
+      count++;
+      if (success[0]?.needsReview) errors.push('Duplicate review required');
+    } else errors.push(failed[0]?.error || 'Record pending review');
   }
-};
+  window.dispatchEvent(new CustomEvent('queue-result', { detail: { count, errors } }));
+  return { count, errors };
+}
 
 /* ---------------------------
    Helpers that mirror original main file API
@@ -463,10 +417,10 @@ export const getSyncQueueStatus = async () => {
 };
 
 /**
- * clearSyncedRecords(offlineIds, recordType)
+ * clearSyncedRecords(offlineIds)
  * Accepts array of offlineIds (string) OR numeric ids
  */
-export const clearSyncedRecords = async (offlineIds = [], recordType = undefined) => {
+export const clearSyncedRecords = async (offlineIds = []) => {
   if (!Array.isArray(offlineIds) || offlineIds.length === 0) return;
   for (const idOrOfflineId of offlineIds) {
     try {

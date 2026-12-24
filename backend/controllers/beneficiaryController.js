@@ -10,21 +10,28 @@
 const Beneficiary = require('../models/Beneficiary');
 const Ledger = require('../models/Ledger');
 const { deduplicateBeneficiary } = require('../utils/dedupe');
-const { saveFaceImage } = require('../utils/saveFaceImage');
 const { generateFaceEmbedding } = require('../utils/biometric');
 /**
  * @route   POST /api/beneficiaries
  * @desc    Register new beneficiary with duplicate checking
  * @access  Private (Field Worker, NGO, Admin)
  */
-exports.register = async (req, res) => {
-  try {
-    console.log('[REGISTER] Received request:', JSON.stringify(req.body, null, 2));
+const { validCapture, reject, point, transaction, endpoint } = require('../utils/relief');
 
-    // ========================================
-    // DUPLICATE CHECK - BEFORE ANYTHING ELSE
-    // ========================================
-    
+async function register(req) {
+
+    const fields = ['name','phone','age','gender','familySize','dependents','nationalId',
+      'address','needs','losses','notes','medicalConditions','geographicFactors','offlineId'];
+    const beneficiaryData = Object.fromEntries(fields.filter(k => req.body[k] != null).map(k => [k, req.body[k]]));
+    if (typeof req.body.name !== 'string' || req.body.name.length > 150 || !req.body.name.trim()) reject(400, 'Name required');
+    for (const key of ['phone', 'nationalId', 'offlineId']) {
+      if (req.body[key] != null && typeof req.body[key] !== 'string') reject(400, 'Invalid identifier');
+    }
+    if (Number(req.body.dependents) > Number(req.body.familySize || 1)) reject(400, 'Check household size');
+    beneficiaryData.registeredBy = req.user.id;
+    beneficiaryData.location = point(req.body.latitude, req.body.longitude);
+    const faceImageBase64 = req.body.biometric?.faceImageData;
+
     // Check 1: National ID duplicate
     if (req.body.nationalId) {
       const existingByNationalId = await Beneficiary.findOne({
@@ -34,82 +41,29 @@ exports.register = async (req, res) => {
 
       if (existingByNationalId) {
         console.log('[REGISTER] DUPLICATE: National ID already exists');
-        return res.status(409).json({
-          success: false,
-          message: `Duplicate beneficiary found: National ID ${req.body.nationalId} is already registered`,
-          duplicateId: existingByNationalId._id,
-          duplicate: {
-            id: existingByNationalId._id,
-            name: existingByNationalId.name,
-            nationalId: existingByNationalId.nationalId,
-            registrationDate: existingByNationalId.registrationDate
-          }
-        });
+        reject(409, `Duplicate beneficiary found: National ID ${req.body.nationalId} is already registered`);
       }
     }
 
     // Check 2: Name + Phone combination
     if (req.body.name && req.body.phone) {
       const existingByNamePhone = await Beneficiary.findOne({
-        name: new RegExp(`^${req.body.name}$`, 'i'),
-        phone: req.body.phone,
+        name: req.body.name.trim(),
+        phone: req.body.phone.trim(),
         status: { $ne: 'duplicate' }
-      });
+      }).collation({ locale: 'en', strength: 2 });
 
       if (existingByNamePhone) {
         console.log('[REGISTER] DUPLICATE: Name and phone combination already exists');
-        return res.status(409).json({
-          success: false,
-          message: `Duplicate beneficiary found: ${req.body.name} with phone ${req.body.phone} is already registered`,
-          duplicateId: existingByNamePhone._id,
-          duplicate: {
-            id: existingByNamePhone._id,
-            name: existingByNamePhone.name,
-            phone: existingByNamePhone.phone,
-            registrationDate: existingByNamePhone.registrationDate
-          }
-        });
+        reject(409, `Duplicate beneficiary found: ${req.body.name} with phone ${req.body.phone} is already registered`);
       }
     }
 
     // Check 3: Advanced deduplication (name similarity + location)
-    const beneficiaryData = {
-      ...req.body,
-      registeredBy: req.user.id,
-      registrationDate: new Date()
-    };
-
-    const faceImageBase64 = req.body.biometric?.faceImageData;
-    delete beneficiaryData.biometric;
-
-    // Handle GPS coordinates
-    if (req.body.latitude && req.body.longitude) {
-      beneficiaryData.location = {
-        type: 'Point',
-        coordinates: [
-          parseFloat(req.body.longitude),
-          parseFloat(req.body.latitude)
-        ]
-      };
-    }
-
     const possibleDuplicate = await deduplicateBeneficiary(beneficiaryData);
 
-    if (possibleDuplicate) {
-      console.log('[REGISTER] DUPLICATE: Similar beneficiary found by dedupe logic');
-      return res.status(409).json({
-        success: false,
-        message: 'Possible duplicate beneficiary found. This person may already be registered.',
-        duplicateId: possibleDuplicate._id,
-        duplicate: {
-          id: possibleDuplicate._id,
-          name: possibleDuplicate.name,
-          nationalId: possibleDuplicate.nationalId,
-          phone: possibleDuplicate.phone,
-          address: possibleDuplicate.address,
-          registrationDate: possibleDuplicate.registrationDate
-        }
-      });
+    if (possibleDuplicate && req.body.offlineId && possibleDuplicate.offlineId === req.body.offlineId) {
+      reject(409, 'Registration already saved');
     }
 
     // ========================================
@@ -120,8 +74,12 @@ exports.register = async (req, res) => {
 
     let extractedEmbedding = null;
     let faceStatus = 'none';
-    let duplicateReview = undefined;
+    // Similar names in one district merit human review, not an automatic exclusion.
+    let duplicateReview = possibleDuplicate ? {
+      status: 'pending', matchedBeneficiaryId: possibleDuplicate._id, flaggedAt: new Date()
+    } : undefined;
 
+    if (faceImageBase64 && !validCapture(faceImageBase64)) reject(400, 'Invalid face capture');
     if (faceImageBase64) {
       try {
         console.log('[REGISTER] Extracting face embedding before save...');
@@ -162,7 +120,7 @@ exports.register = async (req, res) => {
               distance: parseFloat(minDistance.toFixed(3)),
               flaggedAt: new Date()
             };
-          } else if (bestMatch && minDistance < weakThreshold) {
+          } else if (!duplicateReview && bestMatch && minDistance < weakThreshold) {
             console.log(`[REGISTER] ℹ️ Weak face match detected with ${bestMatch.name} (distance: ${minDistance.toFixed(3)})`);
             duplicateReview = {
               status: 'possible',
@@ -189,53 +147,23 @@ exports.register = async (req, res) => {
     // PROCEED WITH CREATION (NEVER REJECT FACE MATCH)
     // ========================================
     console.log('[REGISTER] Creating beneficiary record...');
-    const beneficiary = await Beneficiary.create(beneficiaryData);
-
-    // Save image to disk if provided
-    if (faceImageBase64) {
-      try {
-        const filePath = saveFaceImage(faceImageBase64, beneficiary._id);
-        beneficiary.biometric = {
-          faceImagePath: filePath || undefined,
-          faceEmbedding: extractedEmbedding || undefined,
-          capturedAt: new Date(),
-          capturedBy: req.user.id
-        };
-        await beneficiary.save();
-        console.log('[REGISTER] ✅ Face image and biometric record updated on beneficiary');
-      } catch (saveImgErr) {
-        console.log('[REGISTER] ⚠️ Image save to disk failed (non-critical):', saveImgErr.message);
-      }
+    if (faceImageBase64 && faceStatus !== 'enrolled') reject(400, 'No usable face detected. Retake or remove the photo.');
+    if (extractedEmbedding) {
+      beneficiaryData.biometric = { faceEmbedding: extractedEmbedding, capturedAt: new Date(), capturedBy: req.user.id };
     }
+    const beneficiary = await transaction(async () => {
+      const record = new Beneficiary(beneficiaryData);
+      await record.updateVulnerabilityScore();
+      await Ledger.addBlock('beneficiary_registration', {
+        beneficiaryId: record._id, registeredBy: req.user.id, timestamp: new Date()
+      }, req.user.id, 'Household registered');
+      return record;
+    });
 
-    // ========================================
-    // Ledger entry
-    // ========================================
-    try {
-      await Ledger.addBlock(
-        'beneficiary_registration',
-        {
-          beneficiaryId: beneficiary._id,
-          name: beneficiary.name,
-          registeredBy: req.user.id,
-          timestamp: new Date()
-        },
-        req.user.id,
-        `Beneficiary registered: ${beneficiary.name}`
-      );
-    } catch (ledgerError) {
-      console.log('[REGISTER] Ledger error (non-critical):', ledgerError.message);
-    }
-
-    // ========================================
-    // Send response
-    // ========================================
-    console.log('[REGISTER] SUCCESS: Beneficiary created with ID:', beneficiary._id);
-    
     const responsePayload = {
       success: true,
       message: duplicateReview?.status === 'pending'
-        ? 'Beneficiary registered with pending review: strong face match with existing beneficiary'
+        ? 'Beneficiary registered with pending review: possible identity match'
         : duplicateReview?.status === 'possible'
         ? 'Beneficiary registered with possible match flagged for review'
         : 'Beneficiary registered successfully',
@@ -249,17 +177,10 @@ exports.register = async (req, res) => {
       responsePayload.distance = duplicateReview.distance;
     }
 
-    res.status(201).json(responsePayload);
-
-  } catch (error) {
-    console.error('[REGISTER] Error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error registering beneficiary',
-      error: error.message
-    });
-  }
-};
+    return responsePayload;
+}
+exports.registerRecord = register;
+exports.register = endpoint(register);
 
 /**
  * @route   GET /api/beneficiaries
@@ -287,9 +208,10 @@ exports.getAll = async (req, res) => {
     
     // Search by name or nationalId
     if (search) {
+      const literal = RegExp.escape(String(search).slice(0, 100));
       query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { nationalId: { $regex: search, $options: 'i' } }
+        { name: { $regex: literal, $options: 'i' } },
+        { nationalId: { $regex: literal, $options: 'i' } }
       ];
     }
 
@@ -379,23 +301,10 @@ exports.update = async (req, res) => {
       }
     });
 
-    // Handle location update
-    if (req.body.latitude && req.body.longitude) {
-      updates.location = {
-        type: 'Point',
-        coordinates: [parseFloat(req.body.longitude), parseFloat(req.body.latitude)]
-      };
+    if (req.body.latitude != null || req.body.longitude != null) {
+      updates.location = point(req.body.latitude, req.body.longitude);
     }
-
-    const beneficiary = await Beneficiary.findByIdAndUpdate(
-      req.params.id,
-      updates,
-      {
-        new: true,
-        runValidators: true
-      }
-    );
-
+    const beneficiary = await Beneficiary.findById(req.params.id);
     if (!beneficiary) {
       return res.status(404).json({
         success: false,
@@ -403,6 +312,8 @@ exports.update = async (req, res) => {
       });
     }
 
+    beneficiary.set(updates);
+    await beneficiary.updateVulnerabilityScore();
     res.json({
       success: true,
       message: 'Beneficiary updated successfully',

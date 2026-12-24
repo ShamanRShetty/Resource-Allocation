@@ -240,7 +240,7 @@ const DeliveryTrackingSchema = new mongoose.Schema({
 // INDEXES
 // ========================================
 
-DeliveryTrackingSchema.index({ trackingId: 1 }, { unique: true });
+
 DeliveryTrackingSchema.index({ beneficiary: 1 });
 DeliveryTrackingSchema.index({ driver: 1, status: 1 });
 DeliveryTrackingSchema.index({ status: 1, scheduledDelivery: 1 });
@@ -256,10 +256,7 @@ DeliveryTrackingSchema.index({ destination: '2dsphere' });
  * Generate unique tracking ID
  */
 DeliveryTrackingSchema.statics.generateTrackingId = function() {
-  const prefix = 'TRK';
-  const timestamp = Date.now().toString(36).toUpperCase();
-  const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-  return `${prefix}${timestamp}${random}`;
+  return 'TRK' + require('node:crypto').randomBytes(16).toString('hex');
 };
 
 /**
@@ -267,6 +264,11 @@ DeliveryTrackingSchema.statics.generateTrackingId = function() {
  */
 DeliveryTrackingSchema.methods.updateStatus = async function(status, location, notes, updatedBy) {
   this.status = status;
+  if (location) {
+    this.currentLocation = { type: 'Point', coordinates: location };
+    this.lastLocationUpdate = new Date();
+    this.distanceRemaining = this.calculateDistance(location, this.destination.coordinates);
+  }
   
   this.statusHistory.push({
     status,
@@ -389,20 +391,21 @@ DeliveryTrackingSchema.methods.markFailed = async function(reason, notes, resche
  * Get public tracking info (for beneficiary/donor view)
  */
 DeliveryTrackingSchema.methods.getPublicTrackingInfo = function() {
+  // Public tracking links show only approximate positions, never recipient proof.
+  const area = point => ({ coordinates: point.coordinates.map(n => Number(n.toFixed(2))) });
   return {
     trackingId: this.trackingId,
     status: this.status,
-    currentLocation: this.currentLocation,
-    destination: this.destination,
+    currentLocation: area(this.currentLocation),
+    destination: area(this.destination),
     eta: this.eta,
     distanceRemaining: this.distanceRemaining,
     items: this.items,
     statusHistory: this.statusHistory.map(h => ({
       status: h.status,
-      timestamp: h.timestamp,
-      notes: h.notes
+      timestamp: h.timestamp
     })),
-    deliveryProof: this.deliveryProof,
+
     lastUpdate: this.lastLocationUpdate
   };
 };

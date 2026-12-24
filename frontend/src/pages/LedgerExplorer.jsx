@@ -4,7 +4,7 @@
  * Blockchain-style ledger viewer with chain verification
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import { ledgerAPI } from '../utils/api';
 import { 
   BookOpen, CheckCircle, XCircle, RefreshCw, 
@@ -21,11 +21,7 @@ const LedgerExplorer = () => {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
 
-  useEffect(() => {
-    loadData();
-  }, [page]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const [entriesRes, statsRes] = await Promise.all([
@@ -40,7 +36,9 @@ const LedgerExplorer = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page]);
+  useEffect(() => { loadData(); }, [loadData]);
+
 
   const verifyChain = async () => {
     setVerifying(true);
@@ -48,7 +46,7 @@ const LedgerExplorer = () => {
     try {
       const response = await ledgerAPI.verifyChain();
       setVerificationResult(response.data);
-    } catch (err) {
+    } catch {
       setVerificationResult({ valid: false, message: 'Verification failed' });
     } finally {
       setVerifying(false);
@@ -78,9 +76,9 @@ const LedgerExplorer = () => {
         <div>
           <h1 className="text-2xl font-bold text-gray-900 flex items-center">
             <BookOpen className="w-8 h-8 mr-3 text-primary-600" />
-            Blockchain Ledger
+            Audit Ledger
           </h1>
-          <p className="text-gray-600">Immutable audit trail of all transactions</p>
+          <p className="text-gray-600">Tamper-evident audit trail</p>
         </div>
         <div className="mt-4 md:mt-0 flex space-x-4">
           <button
@@ -95,6 +93,15 @@ const LedgerExplorer = () => {
             )}
             {verifying ? 'Verifying...' : 'Verify Chain'}
           </button>
+          <button className="btn-secondary" onClick={() => {
+            const report = { exportedAt: new Date(), page, totalPages, entries };
+            const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "audit-page-" + page + ".json";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }}>Export page</button>
           <button onClick={loadData} className="btn-secondary">
             <RefreshCw className="w-4 h-4 mr-2" />
             Refresh

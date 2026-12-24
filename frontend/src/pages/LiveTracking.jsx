@@ -3,15 +3,15 @@
  * 
  * Features:
  * - Live map with moving truck icon using MapLibre GL
- * - Real-time ETA updates via Socket.io
+ * - Periodic status updates
  * - Status timeline (Packed → In Transit → Delivered)
  * - Distance remaining + countdown timer
  * - NO API TOKEN REQUIRED!
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams } from 'react-router-dom';
-import { io } from 'socket.io-client';
+import { useParams, useNavigate } from 'react-router-dom';
+
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { formatDistanceToNow } from 'date-fns';
@@ -20,8 +20,7 @@ import {
   AlertCircle, Navigation, Phone
 } from 'lucide-react';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace(/\/api\/?$/, '') : 'http://localhost:5000';
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 const LiveTracking = () => {
   const { trackingId } = useParams();
@@ -38,78 +37,40 @@ const LiveTracking = () => {
   const truckMarker = useRef(null);
   const destMarker = useRef(null);
   
-  // Socket ref
-  const socket = useRef(null);
-  
+  const navigate = useNavigate();
   // Status configuration
   const statusConfig = {
     PACKED: { icon: Package, color: 'blue', label: 'Packed', step: 1 },
     IN_TRANSIT: { icon: Truck, color: 'orange', label: 'In Transit', step: 2 },
     OUT_FOR_DELIVERY: { icon: Navigation, color: 'purple', label: 'Out for Delivery', step: 3 },
     DELIVERED: { icon: CheckCircle, color: 'green', label: 'Delivered', step: 4 },
+    CANCELLED: { icon: AlertCircle, color: 'red', label: 'Cancelled', step: 4 },
     FAILED: { icon: AlertCircle, color: 'red', label: 'Failed', step: 4 }
   };
   
-  // Load tracking data
-  useEffect(() => {
-    loadTracking();
-  }, [trackingId]);
-  
-  // Initialize Socket.io
   useEffect(() => {
     if (!trackingId) return;
-    
-    socket.current = io(API_BASE_URL);
-    
-    socket.current.on('connect', () => {
-      console.log('[Socket] Connected');
-      setConnected(true);
-      socket.current.emit('join-tracking', trackingId);
-    });
-    
-    socket.current.on('disconnect', () => {
-      console.log('[Socket] Disconnected');
-      setConnected(false);
-    });
-    
-    // Listen for location updates
-    socket.current.on('location-updated', (data) => {
-      console.log('[Socket] Location updated:', data);
-      setTracking(prev => ({
-        ...prev,
-        currentLocation: data.location,
-        distanceRemaining: data.distanceRemaining,
-        eta: data.eta
-      }));
-      
-      if (truckMarker.current && data.location?.coordinates) {
-        truckMarker.current.setLngLat(data.location.coordinates);
+    let active = true;
+    async function refresh() {
+      try {
+        const response = await fetch(API_URL + '/tracking/' + encodeURIComponent(trackingId));
+        if (!response.ok) throw new Error('Tracking not found');
+        const data = await response.json();
+        if (!active) return;
+        setTracking(data.tracking);
+        setConnected(true);
+        setError(null);
+      } catch (err) {
+        if (active) { setError(err.message); setConnected(false); }
+      } finally {
+        if (active) setLoading(false);
       }
-    });
-    
-    // Listen for status changes
-    socket.current.on('status-changed', (data) => {
-      console.log('[Socket] Status changed:', data);
-      setTracking(prev => ({
-        ...prev,
-        status: data.status
-      }));
-    });
-    
-    // Listen for delivery completion
-    socket.current.on('delivery-completed', (data) => {
-      console.log('[Socket] Delivery completed:', data);
-      loadTracking(); // Reload full data
-    });
-    
-    return () => {
-      if (socket.current) {
-        socket.current.emit('leave-tracking', trackingId);
-        socket.current.disconnect();
-      }
-    };
+    }
+    refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => { active = false; clearInterval(timer); };
   }, [trackingId]);
-  
+
   // Initialize MapLibre map
   useEffect(() => {
     if (!mapContainer.current || map.current) return;
@@ -139,36 +100,11 @@ const LiveTracking = () => {
         map.current = null;
       }
     };
-  }, []);
+  }, [loading, error, trackingId]);
   
   // Update map when tracking data changes
   useEffect(() => {
     if (!map.current || !tracking) return;
-    
-    updateMap();
-  }, [tracking]);
-  
-  const loadTracking = async () => {
-    try {
-      const response = await fetch(`${API_URL}/tracking/${trackingId}`);
-      
-      if (!response.ok) {
-        throw new Error('Tracking not found');
-      }
-      
-      const data = await response.json();
-      setTracking(data.tracking);
-      setError(null);
-    } catch (err) {
-      console.error('Load tracking error:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-  
-  const updateMap = () => {
-    if (!tracking) return;
     
     // Remove existing markers
     if (truckMarker.current) truckMarker.current.remove();
@@ -207,7 +143,7 @@ const LiveTracking = () => {
         .setLngLat(tracking.destination.coordinates)
         .setPopup(
           new maplibregl.Popup({ offset: 25 })
-            .setHTML(`<strong>Destination</strong><br/>${tracking.destination.address || ''}`)
+            .setText(`Destination: ${tracking.destination.address || ''}`)
         )
         .addTo(map.current);
     }
@@ -257,8 +193,8 @@ const LiveTracking = () => {
       bounds.extend(tracking.destination.coordinates);
       map.current.fitBounds(bounds, { padding: 100 });
     }
-  };
-  
+  }, [tracking]);
+
   const formatETA = (eta) => {
     if (!eta) return 'Calculating...';
     const etaDate = new Date(eta);
@@ -273,6 +209,15 @@ const LiveTracking = () => {
     return statusConfig[status]?.color || 'gray';
   };
   
+  if (!trackingId) return <form className="max-w-md mx-auto p-8 space-y-4" onSubmit={event => {
+    event.preventDefault();
+    navigate('/track/' + encodeURIComponent(new FormData(event.target).get('code').trim()));
+  }}>
+    <h1 className="text-2xl font-bold">Track a delivery</h1>
+    <input name="code" required className="input w-full" placeholder="Tracking ID" />
+    <button className="btn-primary">Track delivery</button>
+  </form>;
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -317,7 +262,7 @@ const LiveTracking = () => {
             {connected && (
               <span className="flex items-center text-sm text-green-600">
                 <span className="w-2 h-2 bg-green-500 rounded-full mr-2 animate-pulse" />
-                Live
+                Updates every 15s
               </span>
             )}
           </div>
@@ -432,7 +377,7 @@ const LiveTracking = () => {
             <div className="card h-full">
               <h3 className="font-semibold text-gray-800 mb-4 flex items-center">
                 <MapPin className="w-5 h-5 mr-2 text-blue-600" />
-                Live Location
+                Approximate last reported position
               </h3>
               <div ref={mapContainer} className="w-full h-[500px] rounded-lg" />
               <p className="text-xs text-gray-500 mt-2 text-center">

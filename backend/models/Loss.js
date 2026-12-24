@@ -117,10 +117,9 @@ const LossSchema = new mongoose.Schema({
   location: {
     type: {
       type: String,
-      enum: ['Point'],
-      default: 'Point'
+      enum: ['Point']
     },
-    coordinates: [Number] // [longitude, latitude]
+    coordinates: { type: [Number], default: undefined } // [longitude, latitude]
   },
   
   // ========================================
@@ -211,14 +210,8 @@ const LossSchema = new mongoose.Schema({
   },
   
   // Recovery needs
-  recoveryNeeds: [{
-    type: String,
-    enum: ['housing', 'livelihood', 'medical', 'psychological', 'financial', 'legal', 'education'],
-    priority: {
-      type: String,
-      enum: ['critical', 'high', 'medium', 'low']
-    }
-  }],
+  recoveryNeeds: [{ type: String, enum: ["housing", "livelihood", "medical", "psychological", "financial", "legal", "education"] }],
+  program: { type: String, trim: true, maxlength: 160 },
   
   // Recovery status
   recoveryStatus: {
@@ -245,6 +238,7 @@ const LossSchema = new mongoose.Schema({
   
   offlineId: {
     type: String,
+    unique: true,
     sparse: true
   },
   
@@ -368,8 +362,8 @@ LossSchema.statics.getRecoveryNeedsSummary = async function() {
     {
       $group: {
         _id: {
-          need: '$recoveryNeeds.type',
-          priority: '$recoveryNeeds.priority'
+          need: '$recoveryNeeds',
+          priority: '$severity'
         },
         count: { $sum: 1 }
       }

@@ -1,3 +1,4 @@
+import { cached, remember } from '../utils/fieldCache';
 /**
  * Aid Distribution Page
  * 
@@ -10,17 +11,17 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useAuth } from '../App';
+import { useAuth } from '../utils/authContext';
 import { beneficiaryAPI, aidAPI, logisticsAPI } from '../utils/api';
 import { queueAidDistribution } from '../utils/indexedDB';
-import SyncButton from '../components/SyncButton';
+import SyncButton from '../components/syncButton';
 import {
   Search, User, Package, CheckCircle, AlertCircle,
   Plus, Minus, Camera, Loader, Send, X, ShieldAlert, FileText
 } from 'lucide-react';
 
 const AidDistribution = () => {
-  const { isOnline } = useAuth();
+  const { isOnline, user } = useAuth();
   
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -29,6 +30,7 @@ const AidDistribution = () => {
   
   // Selected beneficiary
   const [selectedBeneficiary, setSelectedBeneficiary] = useState(null);
+  const [trackingId, setTrackingId] = useState('');
   const [verified, setVerified] = useState(false);
   const [verificationMethod, setVerificationMethod] = useState(null); // 'face' | 'manual'
   const [manualReason, setManualReason] = useState('');
@@ -52,17 +54,28 @@ const AidDistribution = () => {
   const [success, setSuccess] = useState(null);
   const [error, setError] = useState(null);
   
+  useEffect(() => () => streamRef.current?.getTracks().forEach(track => track.stop()), []);
+
   // Load resources on mount
   useEffect(() => {
+    if (!isOnline) {
+      setResources(cached('stock'));
+      return;
+    }
     loadResources();
-  }, []);
+    beneficiaryAPI.getAll({ status: 'active', limit: 500 })
+      .then(({ data }) => remember('families', data.beneficiaries))
+      .catch(() => setError('Could not refresh offline search.'));
+  }, [isOnline]);
   
   const loadResources = async () => {
     try {
-      const response = await logisticsAPI.getResources({ status: 'available' });
-      setResources(response.data.resources || []);
-    } catch (err) {
-      console.error('Error loading resources:', err);
+      const response = await logisticsAPI.getResources({ status: 'usable', limit: 500 });
+      const stock = response.data.resources.filter(r => (r.availableQuantity > 0 || r.reservations?.length) && !r.isExpired && !['expired','damaged'].includes(r.condition));
+      remember('stock', stock);
+      setResources(stock);
+    } catch {
+      setError('Could not refresh inventory.');
     }
   };
   
@@ -74,9 +87,15 @@ const AidDistribution = () => {
     setError(null);
     
     try {
-      const response = await beneficiaryAPI.getAll({ search: searchQuery, limit: 10 });
+      if (!isOnline) {
+        const rows = cached('families').filter(b => b.name.toLowerCase().includes(searchQuery.trim().toLowerCase()));
+        setSearchResults(rows);
+        if (!rows.length) setError('No matching cached household. Refresh distribution online first.');
+        return;
+      }
+      const response = await beneficiaryAPI.getAll({ status: 'active', search: searchQuery, limit: 10 });
       setSearchResults(response.data.beneficiaries || []);
-    } catch (err) {
+    } catch {
       setError('Search failed');
     } finally {
       setSearching(false);
@@ -85,6 +104,7 @@ const AidDistribution = () => {
   
   // Select beneficiary
   const selectBeneficiary = (beneficiary) => {
+    setTrackingId('');
     setSelectedBeneficiary(beneficiary);
     setSearchResults([]);
     setSearchQuery('');
@@ -192,9 +212,13 @@ const AidDistribution = () => {
     setError(null);
   };
   
+  const availableFor = stock => stock.availableQuantity +
+    (stock.reservations?.find(r => r.beneficiary === selectedBeneficiary?._id)?.quantity || 0);
+
   // Add item
   const addItem = (resource) => {
     const existing = selectedItems.find(i => i.resourceId === resource._id);
+    if ((existing?.quantity || 0) >= availableFor(resource)) return setError('Insufficient available stock');
     if (existing) {
       setSelectedItems(prev => prev.map(i => 
         i.resourceId === resource._id 
@@ -215,6 +239,8 @@ const AidDistribution = () => {
   
   // Update item quantity
   const updateQuantity = (resourceId, delta) => {
+    const stock = resources.find(r => r._id === resourceId);
+    if (delta > 0 && (!stock || selectedItems.find(i => i.resourceId === resourceId).quantity + delta > availableFor(stock))) return setError('Insufficient available stock');
     setSelectedItems(prev => prev.map(item => {
       if (item.resourceId === resourceId) {
         const newQty = Math.max(0, item.quantity + delta);
@@ -239,22 +265,32 @@ const AidDistribution = () => {
     
     try {
       const distributionData = {
+        offlineId: crypto.randomUUID(),
         beneficiaryId: selectedBeneficiary._id,
         items: selectedItems,
         verificationMethod: verificationMethod || 'manual',
         biometricData: verificationMethod === 'face' ? capturedPhoto : undefined,
+        trackingId: trackingId.trim() || undefined,
         distributionSite: 'Field Distribution',
         notes: verificationMethod === 'manual' ? manualReason : ''
       };
       
+      let queued = !isOnline;
       if (isOnline) {
-        const response = await aidAPI.distribute(distributionData);
-        setSuccess(`Aid distributed! Ledger hash: ${response.data.ledgerHash?.substring(0, 16)}...`);
-      } else {
-        await queueAidDistribution(distributionData);
-        setSuccess('Distribution queued for sync');
+        try {
+          const response = await aidAPI.distribute(distributionData);
+          setSuccess('Distribution confirmed · ' + response.data.ledgerHash.slice(0, 16));
+          await loadResources();
+        } catch (error) {
+          if (!error.offline) throw error;
+          queued = true;
+        }
       }
-      
+      if (queued) {
+        await queueAidDistribution(distributionData);
+        setSuccess('Pending server validation. Do not issue aid again until reconciled.');
+      }
+
       // Reset
       setSelectedBeneficiary(null);
       setSelectedItems([]);
@@ -286,7 +322,8 @@ const AidDistribution = () => {
           <h1 className="text-2xl font-bold text-gray-900">Aid Distribution</h1>
           <p className="text-gray-600">Distribute aid with biometric face verification</p>
         </div>
-        <SyncButton />
+        <SyncButton onSyncComplete={loadResources} />
+        {!isOnline && <p>Offline lookup covers up to 500 recently loaded households for 24 hours. Stock and eligibility require confirmation. Face verification requires connectivity.</p>}
       </div>
       
       {/* Messages */}
@@ -359,6 +396,9 @@ const AidDistribution = () => {
               </h3>
               
               <div className="space-y-1 text-sm">
+                <label>Tracking ID for dispatched aid (optional for walk-ins)
+                  <input className="input w-full" value={trackingId} onChange={e => setTrackingId(e.target.value)} />
+                </label>
                 <p><strong>Name:</strong> {selectedBeneficiary.name}</p>
                 <p><strong>ID:</strong> {selectedBeneficiary.nationalId || 'N/A'}</p>
                 <p><strong>Family Size:</strong> {selectedBeneficiary.familySize}</p>
@@ -372,7 +412,7 @@ const AidDistribution = () => {
                 <div className="p-3 bg-red-50 border border-red-200 rounded-lg flex items-start text-red-700 text-sm">
                   <ShieldAlert className="w-5 h-5 mr-2 flex-shrink-0 mt-0.5" />
                   <div>
-                    <strong>Blocked from Aid:</strong> This registration has a pending duplicate review flagged for strong face match (dist: {selectedBeneficiary.duplicateReview?.distance}). Requires admin clearance.
+                    <strong>Blocked from Aid:</strong> This registration has a pending duplicate review for a possible identity match. An NGO or administrator must review it.
                   </div>
                 </div>
               )}
@@ -444,7 +484,7 @@ const AidDistribution = () => {
                           <button
                             type="button"
                             onClick={startCamera}
-                            disabled={cameraLoading || verifyingBiometric || isPendingReview}
+                            disabled={!isOnline || cameraLoading || verifyingBiometric || isPendingReview}
                             className="btn-primary text-sm flex items-center"
                           >
                             {cameraLoading || verifyingBiometric ? <Loader className="w-4 h-4 animate-spin mr-2" /> : <Camera className="w-4 h-4 mr-2" />}
@@ -456,7 +496,7 @@ const AidDistribution = () => {
                         <button
                           type="button"
                           onClick={() => setShowManualInput(!showManualInput)}
-                          disabled={isPendingReview}
+                          disabled={isPendingReview || (hasFaceEnrolled && user.role === 'field_worker')}
                           className="btn-secondary text-sm flex items-center"
                         >
                           <FileText className="w-4 h-4 mr-2" />
@@ -519,12 +559,12 @@ const AidDistribution = () => {
                   <div>
                     <div className="font-medium">{resource.name}</div>
                     <div className="text-sm text-gray-500">
-                      {resource.availableQuantity} {resource.unit} available
+                      {availableFor(resource)} {resource.unit} available
                     </div>
                   </div>
                   <button
                     onClick={() => addItem(resource)}
-                    disabled={!selectedBeneficiary || isPendingReview}
+                    disabled={!selectedBeneficiary || isPendingReview || availableFor(resource) < 1}
                     className="btn-primary text-sm"
                   >
                     <Plus className="w-4 h-4" />

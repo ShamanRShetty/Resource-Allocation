@@ -47,6 +47,10 @@ const ResourceSchema = new mongoose.Schema({
   },
   
   // Quantity reserved for planned distributions
+  reservations: [{
+    beneficiary: { type: mongoose.Schema.Types.ObjectId, ref: 'Beneficiary', required: true },
+    quantity: { type: Number, required: true, min: 1 }
+  }],
   reservedQuantity: {
     type: Number,
     default: 0,
@@ -105,10 +109,9 @@ const ResourceSchema = new mongoose.Schema({
   location: {
     type: {
       type: String,
-      enum: ['Point'],
-      default: 'Point'
+      enum: ['Point']
     },
-    coordinates: [Number] // [longitude, latitude]
+    coordinates: { type: [Number], default: undefined } // [longitude, latitude]
   },
   
   // ========================================
@@ -246,10 +249,8 @@ ResourceSchema.pre('save', function(next) {
   this.totalValue = this.quantity * this.unitValue;
   
   // Update status based on quantity
-  if (this.availableQuantity === 0) {
-    this.status = 'depleted';
-  } else if (this.status === 'depleted' && this.availableQuantity > 0) {
-    this.status = 'available';
+  if (['available','reserved','depleted'].includes(this.status)) {
+    this.status = this.availableQuantity > 0 ? 'available' : this.reservedQuantity > 0 ? 'reserved' : 'depleted';
   }
   
   // Check expiry
@@ -265,53 +266,23 @@ ResourceSchema.pre('save', function(next) {
 // METHODS
 // ========================================
 
-/**
- * Reserve quantity for distribution
- */
-ResourceSchema.methods.reserve = async function(quantity) {
-  if (quantity > this.availableQuantity) {
-    throw new Error('Insufficient available quantity');
-  }
-  
-  this.reservedQuantity += quantity;
-  this.status = 'reserved';
-  return await this.save();
+// Release a household's entire hold on handover. Any unused units return to the pool.
+ResourceSchema.methods.releaseHousehold = function(id) {
+  const hold = this.reservations.find(r => r.beneficiary.equals(id));
+  if (!hold) return;
+  this.reservedQuantity -= hold.quantity;
+  this.reservations.pull(hold._id);
 };
 
-/**
- * Release reserved quantity
- */
-ResourceSchema.methods.releaseReservation = async function(quantity) {
-  this.reservedQuantity = Math.max(0, this.reservedQuantity - quantity);
-  
-  if (this.reservedQuantity === 0 && this.availableQuantity > 0) {
-    this.status = 'available';
+ResourceSchema.methods.recordDistribution = async function(quantity, beneficiaryId) {
+  this.releaseHousehold(beneficiaryId);
+  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > this.availableQuantity ||
+      this.isExpired || ['damaged','expired'].includes(this.condition) ||
+      !['available','reserved'].includes(this.status)) {
+    throw Object.assign(new Error('Stock unavailable or insufficient'), { status: 409 });
   }
-  
-  return await this.save();
-};
-
-/**
- * Record distribution
- */
-ResourceSchema.methods.recordDistribution = async function(quantity) {
-  if (quantity > this.availableQuantity + this.reservedQuantity) {
-    throw new Error('Insufficient quantity for distribution');
-  }
-  
-  // Deduct from reserved first, then from available
-  if (this.reservedQuantity >= quantity) {
-    this.reservedQuantity -= quantity;
-  } else {
-    const remaining = quantity - this.reservedQuantity;
-    this.reservedQuantity = 0;
-    this.quantity -= remaining;
-  }
-  
   this.distributedQuantity += quantity;
-  this.status = this.availableQuantity === 0 ? 'depleted' : 'distributed';
-  
-  return await this.save();
+  return this.save();
 };
 
 /**
@@ -340,7 +311,8 @@ ResourceSchema.methods.addStock = async function(quantity, unitValue) {
 ResourceSchema.statics.getInventorySummary = async function() {
   return await this.aggregate([
     {
-      $match: { status: { $ne: 'depleted' } }
+      $match: { status: 'available', condition: { $nin: ['expired','damaged'] },
+        $or: [{ expiryDate: null }, { expiryDate: { $gt: new Date() } }] }
     },
     {
       $group: {

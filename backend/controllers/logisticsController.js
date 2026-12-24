@@ -34,14 +34,15 @@ exports.matchSupplies = async (req, res) => {
 
     // Get beneficiaries with needs
     const beneficiaries = await Beneficiary.find(beneficiaryQuery)
-      .sort({ 'needs.priority': -1 })
-      .limit(100);
+      .sort({ vulnerabilityScore: -1, registrationDate: 1 });
 
     // Aggregate needs
     const aggregatedNeeds = {};
     
     beneficiaries.forEach(beneficiary => {
+      if (!beneficiary.isEligibleForAid() || ['pending','duplicate'].includes(beneficiary.duplicateReview?.status)) return;
       beneficiary.needs.forEach(need => {
+        if (needType && need.type !== needType) return;
         const key = need.type;
         if (!aggregatedNeeds[key]) {
           aggregatedNeeds[key] = {
@@ -72,7 +73,9 @@ exports.matchSupplies = async (req, res) => {
     for (const [needType, needData] of Object.entries(aggregatedNeeds)) {
       const availableResources = await Resource.find({
         type: needType,
-        status: { $in: ['available', 'reserved'] }
+        status: { $in: ['available','reserved'] },
+        condition: { $nin: ['expired', 'damaged'] },
+        $or: [{ expiryDate: null }, { expiryDate: { $gt: new Date() } }]
       }).sort({ priority: -1, expiryDate: 1 });
 
       const totalAvailable = availableResources.reduce(
@@ -80,11 +83,16 @@ exports.matchSupplies = async (req, res) => {
         0
       );
 
+      const eligibleIds = new Set(needData.beneficiaries.map(b => String(b.id)));
+      const held = availableResources.flatMap(r => r.reservations)
+        .filter(r => eligibleIds.has(String(r.beneficiary)))
+        .reduce((sum, r) => sum + r.quantity, 0);
       matches.push({
+        reservedForEligible: held,
         needType,
         totalNeeded: needData.totalQuantity,
         totalAvailable,
-        gap: needData.totalQuantity - totalAvailable,
+        gap: needData.totalQuantity - totalAvailable - held,
         criticalBeneficiaries: needData.criticalCount,
         highPriorityBeneficiaries: needData.highCount,
         resources: availableResources.map(r => ({
@@ -94,7 +102,7 @@ exports.matchSupplies = async (req, res) => {
           location: r.storageLocation
         })),
         beneficiaries: needData.beneficiaries,
-        canFulfill: totalAvailable >= needData.totalQuantity
+        canFulfill: totalAvailable + held >= needData.totalQuantity
       });
     }
 
@@ -312,69 +320,42 @@ exports.getInventory = async (req, res) => {
  * @desc    Allocate resources to beneficiaries
  * @access  Private
  */
-exports.allocateResources = async (req, res) => {
-  try {
-    const { resourceId, beneficiaryIds, quantityPerBeneficiary } = req.body;
+const { endpoint, reject, transaction } = require('../utils/relief');
+const Ledger = require('../models/Ledger');
 
-    if (!resourceId || !beneficiaryIds || !quantityPerBeneficiary) {
-      return res.status(400).json({
-        success: false,
-        message: 'Resource ID, beneficiary IDs, and quantity are required'
-      });
-    }
-
-    // Get resource
-    const resource = await Resource.findById(resourceId);
-    if (!resource) {
-      return res.status(404).json({
-        success: false,
-        message: 'Resource not found'
-      });
-    }
-
-    // Calculate total needed
-    const totalNeeded = beneficiaryIds.length * quantityPerBeneficiary;
-
-    // Check availability
-    if (resource.availableQuantity < totalNeeded) {
-      return res.status(400).json({
-        success: false,
-        message: 'Insufficient quantity available',
-        available: resource.availableQuantity,
-        needed: totalNeeded
-      });
-    }
-
-    // Reserve the quantity
-    await resource.reserve(totalNeeded);
-
-    // Create allocation record
-    const allocation = {
-      resourceId: resource._id,
-      resourceName: resource.name,
-      beneficiaries: beneficiaryIds,
-      quantityPerBeneficiary,
-      totalQuantity: totalNeeded,
-      allocatedBy: req.user.id,
-      allocatedAt: new Date(),
-      status: 'reserved'
-    };
-
-    res.json({
-      success: true,
-      message: 'Resources allocated successfully',
-      allocation
-    });
-
-  } catch (error) {
-    console.error('Allocate resources error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error allocating resources',
-      error: error.message
-    });
+exports.allocateResources = endpoint(req => transaction(async () => {
+  const { resourceId, beneficiaryIds, quantityPerBeneficiary, release } = req.body;
+  if (!Array.isArray(beneficiaryIds) || !beneficiaryIds.length ||
+      new Set(beneficiaryIds).size !== beneficiaryIds.length ||
+      (!release && (!Number.isSafeInteger(quantityPerBeneficiary) || quantityPerBeneficiary < 1))) {
+    reject(400, 'Choose unique households and a positive whole quantity');
   }
-};
+  const stock = await Resource.findById(resourceId);
+  if (!stock) reject(404, 'Stock not found');
+  if (release) {
+    for (const id of beneficiaryIds) stock.releaseHousehold(id);
+  } else {
+    const total = beneficiaryIds.length * quantityPerBeneficiary;
+    if (stock.status !== 'available' || stock.isExpired || ['damaged','expired'].includes(stock.condition) ||
+        total > stock.availableQuantity) reject(409, 'Insufficient usable stock');
+    const households = await Beneficiary.find({ _id: { $in: beneficiaryIds } });
+    if (households.length !== beneficiaryIds.length) reject(404, 'Household not found');
+    for (const person of households) {
+      if (!person.isEligibleForAid() || ['pending','duplicate'].includes(person.duplicateReview?.status) ||
+          !person.needs.some(need => need.type === stock.type) ||
+          stock.reservations.some(r => r.beneficiary.equals(person._id))) {
+        reject(409, 'Check eligibility, requested supplies and existing reservations');
+      }
+      stock.reservations.push({ beneficiary: person._id, quantity: quantityPerBeneficiary });
+    }
+    stock.reservedQuantity += total;
+  }
+  await stock.save();
+  const action = release ? 'released' : 'reserved';
+  await Ledger.addBlock('resource_transfer', { resourceId, beneficiaryIds, quantityPerBeneficiary, action },
+    req.user.id, 'Stock ' + action);
+  return { success: true, allocation: { resourceId, beneficiaries: beneficiaryIds, status: action } };
+}), 200);
 
 // ========================================
 // HELPER FUNCTIONS

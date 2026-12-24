@@ -11,11 +11,13 @@
  * - Navbar + OfflineBanner
  */
 
-import React, { useState, useEffect, createContext, useContext } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 
 // Pages
 import Home from './pages/Home';
+import Recovery from './pages/Recovery';
+import { syncOfflineData } from './utils/indexedDB';
 import Register from './pages/Register';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
@@ -37,13 +39,7 @@ import { getStoredAuth, clearAuth } from './utils/auth';
 // ========================================
 // AUTH CONTEXT
 // ========================================
-const AuthContext = createContext(null);
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth must be used within AuthProvider');
-  return context;
-};
+import { AuthContext, useAuth } from './utils/authContext';
 
 // ========================================
 // PROTECTED ROUTE
@@ -81,6 +77,14 @@ function App() {
     }
     setLoading(false);
   }, []);
+
+  useEffect(() => {
+    if (!isOnline || !user || user.role === 'donor') return;
+    const sync = () => syncOfflineData().catch(() => {}); // Retain the queue on transport errors.
+    sync();
+    const timer = setInterval(sync, 60000);
+    return () => clearInterval(timer);
+  }, [isOnline, user]);
 
   // Online/offline tracking
   useEffect(() => {
@@ -146,7 +150,8 @@ function App() {
               element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Login />}
             />
 
-            <Route path="/register" element={<Register />} />
+            <Route path="/register" element={<ProtectedRoute allowedRoles={['field_worker','admin','ngo']}><Register /></ProtectedRoute>} />
+            <Route path="/recovery" element={<ProtectedRoute allowedRoles={['field_worker','admin','ngo']}><Recovery /></ProtectedRoute>} />
 
             {/* PUBLIC TRACKING — ANYONE CAN ACCESS WITHOUT LOGIN */}
 <Route path="/track" element={<LiveTracking/>} />
@@ -158,7 +163,7 @@ function App() {
               path="/dashboard"
               element={
                 <ProtectedRoute>
-                  <Dashboard />
+                   {user?.role === 'donor' ? <Navigate to="/donor-portal" replace /> : <Dashboard />}
                 </ProtectedRoute>
               }
             />

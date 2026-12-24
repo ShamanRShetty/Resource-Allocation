@@ -7,7 +7,7 @@
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../App';
+import { useAuth } from '../utils/authContext';
 import { authAPI } from '../utils/api';
 import { LogIn, Mail, Lock, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
@@ -178,7 +178,7 @@ const Login = () => {
             </button>
           </form>
           
-          {/* Test Account Quick Login */}
+          {import.meta.env.VITE_DEMO === 'true' && (
           <div className="mt-6 pt-6 border-t border-gray-200">
             <p className="text-sm text-gray-500 text-center mb-3">Quick Login (Test Accounts)</p>
             <div className="grid grid-cols-2 gap-2">
@@ -211,7 +211,7 @@ const Login = () => {
                 Donor
               </button>
             </div>
-          </div>
+          </div>)}
         </div>
         
         {/* Footer */}

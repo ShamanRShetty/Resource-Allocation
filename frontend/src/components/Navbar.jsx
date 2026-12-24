@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth } from '../App';
+import { useAuth } from '../utils/authContext';
 import { 
   Menu, X, Home, Users, Package, Truck, Heart, 
   BookOpen, LogOut, User, Wifi, WifiOff, AlertTriangle, ChevronDown, ShieldAlert
@@ -40,6 +40,7 @@ const Navbar = () => {
 
             {['field_worker', 'ngo', 'admin'].includes(user?.role) && (
               <>
+                <Link to="/recovery" className="block px-4 py-2 hover:bg-gray-100" onClick={() => setDropdownOpen(false)}>Recovery</Link>
                 <Link to="/register" className={`flex items-center px-4 py-2 rounded-lg text-sm font-medium transition ${isActiveLink('/register') ? 'bg-primary-100 text-primary-700' : 'text-gray-700 hover:bg-gray-100'}`}>
                   <Users className="w-4 h-4 mr-2" /> Register
                 </Link>
@@ -105,15 +106,15 @@ const Navbar = () => {
                       </Link>
                     )}
 
-                    <div className="border-t border-gray-100 mt-2 pt-2">
+                    {user.role !== 'donor' && <div className="border-t border-gray-100 mt-2 pt-2">
                       <Link to="/ledger" onClick={() => setDropdownOpen(false)} className="flex items-center px-5 py-3 hover:bg-gray-50 text-gray-800">
                         <BookOpen className="w-5 h-5 mr-3 text-green-600" />
                         <div>
                           <div className="font-medium">Ledger Explorer</div>
-                          <div className="text-xs text-gray-500">Blockchain records</div>
+                          <div className="text-xs text-gray-500">Audit records</div>
                         </div>
                       </Link>
-                    </div>
+                    </div>}
                   </div>
                 </div>
               )}
@@ -168,6 +169,7 @@ const Navbar = () => {
             </Link>
             {['field_worker', 'ngo', 'admin'].includes(user?.role) && (
               <>
+                <Link to="/recovery" className="block px-4 py-2 hover:bg-gray-100" onClick={() => setDropdownOpen(false)}>Recovery</Link>
                 <Link to="/register" onClick={() => setDropdownOpen(false)} className="flex items-center px-4 py-3 rounded-lg hover:bg-gray-50"><Users className="w-5 h-5 mr-3" /> Register Beneficiary</Link>
                 <Link to="/aid-distribution" onClick={() => setDropdownOpen(false)} className="flex items-center px-4 py-3 rounded-lg hover:bg-gray-50"><Package className="w-5 h-5 mr-3" /> Aid Distribution</Link>
                 <Link to="/priority-dashboard" onClick={() => setDropdownOpen(false)} className="flex items-center px-4 py-3 rounded-lg hover:bg-gray-50"><AlertTriangle className="w-5 h-5 mr-3" /> Priority Dashboard</Link>
@@ -177,7 +179,7 @@ const Navbar = () => {
             {['ngo', 'admin'].includes(user?.role) && (
               <Link to="/logistics" onClick={() => setDropdownOpen(false)} className="flex items-center px-4 py-3 rounded-lg hover:bg-gray-50"><Truck className="w-5 h-5 mr-3" /> Logistics</Link>
             )}
-            <Link to="/ledger" onClick={() => setDropdownOpen(false)} className="flex items-center px-4 py-3 rounded-lg hover:bg-gray-50"><BookOpen className="w-5 h-5 mr-3" /> Ledger Explorer</Link>
+            {user.role === 'donor' ? <Link to="/donor-portal">Donor portal</Link> : <Link to="/ledger" onClick={() => setDropdownOpen(false)} className="flex items-center px-4 py-3 rounded-lg hover:bg-gray-50"><BookOpen className="w-5 h-5 mr-3" /> Ledger Explorer</Link>}
           </div>
         </div>
       )}

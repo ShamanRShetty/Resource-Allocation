@@ -7,7 +7,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { donorAPI, ledgerAPI } from '../utils/api';
+import api, { donorAPI } from '../utils/api';
 import { 
   Heart, Users, Package, DollarSign, RefreshCw, 
   CheckCircle, XCircle, TrendingUp, Eye, Copy, 
@@ -16,6 +16,8 @@ import {
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 
 const DonorPortal = () => {
+  const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
   const [stats, setStats] = useState(null);
   const [ledgerEntries, setLedgerEntries] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,14 +33,13 @@ const DonorPortal = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [statsRes, ledgerRes] = await Promise.all([
-        donorAPI.getStats().catch(() => ({ data: {} })),
-        ledgerAPI.getAll({ limit: 20, transactionType: 'aid_distribution' }).catch(() => ({ data: { entries: [] } }))
-      ]);
-      setStats(statsRes.data);
-      setLedgerEntries(ledgerRes.data.entries || []);
-    } catch (err) {
-      console.error('Error loading donor data:', err);
+      const { data } = await donorAPI.getStats();
+      setStats(data);
+      setLedgerEntries(data.recentAidDistributions.filter(d => d.ledgerEntry).map(d => ({
+        ...d.ledgerEntry, description: d.items.map(i => i.quantity + ' ' + i.itemName).join(', ')
+      })));
+    } catch {
+      setMessage('Contribution data unavailable.');
     } finally {
       setLoading(false);
     }
@@ -55,38 +56,8 @@ const DonorPortal = () => {
       // First try to verify via donor API
       const response = await donorAPI.verifyTransaction(hash);
       setVerificationResult(response.data);
-    } catch (err) {
-      // If not found, try ledger verification
-      try {
-        const ledgerResponse = await ledgerAPI.getAll({ limit: 100 });
-        const found = ledgerResponse.data.entries?.find(e => e.hash === hash);
-        
-        if (found) {
-          setVerificationResult({
-            verified: true,
-            transaction: {
-              hash: found.hash,
-              type: found.type,
-              timestamp: found.timestamp,
-              description: found.description
-            },
-            blockchain: {
-              blockNumber: found.blockNumber,
-              hash: found.hash
-            }
-          });
-        } else {
-          setVerificationResult({ 
-            verified: false, 
-            error: 'Transaction hash not found in ledger' 
-          });
-        }
-      } catch (ledgerErr) {
-        setVerificationResult({ 
-          verified: false, 
-          error: 'Transaction not found' 
-        });
-      }
+    } catch {
+      setVerificationResult({ verified: false, error: 'Could not verify this distribution.' });
     } finally {
       setVerifying(false);
     }
@@ -147,6 +118,30 @@ const DonorPortal = () => {
       </div>
 
       {/* Stat Cards */}
+      <form className="bg-white border rounded-xl p-5 mb-5 space-y-3" onSubmit={async e => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const data = Object.fromEntries(new FormData(form));
+        setSaving(true);
+        try {
+          await api.post('/donations/create', { ...data, quantity: Number(data.quantity), unitValue: Number(data.unitValue) });
+          setMessage('Donation recorded in inventory.');
+          form.reset();
+          await loadData();
+        } catch (error) { setMessage(error.response?.data.message || 'Could not record donation'); }
+        finally { setSaving(false); }
+      }}>
+        <h2 className="font-semibold text-lg">Record a delivered donation</h2>
+        <div className="flex flex-wrap gap-2">
+          <input className="input" name="name" placeholder="Supply name" required />
+          <select className="input" aria-label="Resource type" name="type">{['water','food','shelter','medicine','clothing','hygiene','other'].map(t => <option key={t}>{t}</option>)}</select>
+          <input className="input" required type="number" min="1" name="quantity" placeholder="Quantity" />
+          <input className="input" name="unit" placeholder="Unit" required />
+          <input className="input" required type="number" min="0.01" step="0.01" name="unitValue" placeholder="USD per unit" />
+          <button disabled={saving} className="btn-primary">Record donation</button>
+        </div>
+        <p role="status">{message}</p>
+      </form>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {statCards.map((card, index) => {
           const Icon = card.icon;
@@ -369,6 +364,7 @@ const DonorPortal = () => {
                     <span className="text-sm text-gray-500">
                       {new Date(dist.distributionDate).toLocaleDateString()}
                     </span>
+                    {dist.trackingId && <a className="text-blue-700 underline" href={'/track/' + dist.trackingId}>Journey</a>}
                     {dist.transactionHash && (
                       <button
                         onClick={() => copyToClipboard(dist.transactionHash)}

@@ -15,7 +15,6 @@ const path = require('path');
 // ========================================
 // MIDDLEWARE
 // ========================================
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 // CORS - Allow frontend to connect
 app.use(cors({
   origin: process.env.FRONTEND_URL || 'http://localhost:5173',
@@ -51,6 +50,7 @@ const trackingRoutes = require('./routes/tracking');
 
 // Mount routes
 app.use('/api/auth', authRoutes);
+app.use('/api/recovery', require('./routes/recovery').router);
 app.use('/api/beneficiaries', beneficiaryRoutes);
 app.use('/api/aid', aidRoutes);
 app.use('/api/sync', syncRoutes);
@@ -62,6 +62,21 @@ app.use('/api/priority', priorityRoutes);
 app.use('/api/tracking', trackingRoutes);
 
 // Health check endpoint
+app.get('/api/stats', async (_req, res) => {
+  try {
+    const Beneficiary = require('./models/Beneficiary');
+    const [beneficiaries, aidDistributed, activeWorkers, districts] = await Promise.all([
+      Beneficiary.countDocuments({ status: 'active' }),
+      require('./models/AidLog').countDocuments({ status: 'completed' }),
+      require('./models/User').countDocuments({ role: 'field_worker', isActive: true }),
+      Beneficiary.distinct('address.district', { status: 'active' })
+    ]);
+    res.json({ beneficiaries, aidDistributed, activeWorkers, regionsServed: districts.filter(Boolean).length });
+  } catch {
+    res.status(503).json({ message: 'Statistics unavailable' });
+  }
+});
+
 app.get('/api/health', (req, res) => {
   res.json({
     success: true,
@@ -114,6 +129,6 @@ const startServer = async () => {
   }
 };
 
-startServer();
+if (require.main === module) startServer();
 
 module.exports = app;

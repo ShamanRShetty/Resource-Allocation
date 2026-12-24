@@ -1,189 +1,14 @@
-/*
-  WHAT THIS FILE DOES:
-  - Beautiful, modern home page for ResilienceHub
-  - Features disaster warnings section with real/demo data
-  - Hero section with call-to-action
-  - Statistics section showing impact
-  - Features showcase
-  - How it works section
-  - Responsive design with animations
-*/
-
+import { useAuth } from '../utils/authContext';
+import api from '../utils/api';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 
 const Home = () => {
-  const [warnings, setWarnings] = useState([]);
-  const [loadingWarnings, setLoadingWarnings] = useState(true);
-  const [stats, setStats] = useState({
-    beneficiaries: 0,
-    aidDistributed: 0,
-    activeWorkers: 0,
-    regionsServed: 0
-  });
-
-  // Fetch disaster warnings on component mount
+  const { isAuthenticated: isLoggedIn } = useAuth();
+  const [stats, setStats] = useState(null);
   useEffect(() => {
-    fetchDisasterWarnings();
-    fetchStats();
+    api.get('/stats').then(r => r.data).then(setStats).catch(() => setStats(null));
   }, []);
-
-  // Fetch disaster warnings from government/weather APIs
-  const fetchDisasterWarnings = async () => {
-    try {
-      // Try fetching from India Meteorological Department or similar
-      // For demo, we'll use sample data + try a real API
-      
-      // Attempt to fetch from a public disaster API
-      // Note: Many government APIs require registration
-      // Using Open-Meteo's weather alerts as example
-      const lat = 20.5937; // Center of India
-      const lng = 78.9629;
-      
-      try {
-        const response = await fetch(
-          `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto`
-        );
-        
-        if (response.ok) {
-          const data = await response.json();
-          // Process weather data into warnings format
-          const weatherWarnings = processWeatherData(data);
-          setWarnings(prev => [...weatherWarnings, ...getDemoWarnings()]);
-        }
-      } catch (apiError) {
-        console.log('Weather API not available, using demo data');
-        setWarnings(getDemoWarnings());
-      }
-    } catch (error) {
-      console.error('Error fetching warnings:', error);
-      setWarnings(getDemoWarnings());
-    } finally {
-      setLoadingWarnings(false);
-    }
-  };
-
-  // Process weather data into warning format
-  const processWeatherData = (data) => {
-    const warnings = [];
-    const weatherCodes = {
-      95: { type: 'Thunderstorm', severity: 'high', icon: '⛈️' },
-      96: { type: 'Thunderstorm with Hail', severity: 'high', icon: '🌨️' },
-      99: { type: 'Severe Thunderstorm', severity: 'critical', icon: '🌪️' },
-      77: { type: 'Snow Grains', severity: 'medium', icon: '🌨️' },
-      85: { type: 'Snow Showers', severity: 'medium', icon: '❄️' },
-    };
-
-    if (data.current?.weather_code && weatherCodes[data.current.weather_code]) {
-      const weather = weatherCodes[data.current.weather_code];
-      warnings.push({
-        id: 'weather-current',
-        type: weather.type,
-        severity: weather.severity,
-        location: 'Current Location',
-        message: `${weather.type} conditions detected. Take necessary precautions.`,
-        source: 'Open-Meteo Weather',
-        timestamp: new Date().toISOString(),
-        icon: weather.icon
-      });
-    }
-
-    return warnings;
-  };
-
-  // Demo warnings for display
-  const getDemoWarnings = () => [
-    {
-      id: 'demo-1',
-      type: 'Cyclone Alert',
-      severity: 'critical',
-      location: 'Coastal Odisha, Andhra Pradesh',
-      message: 'Cyclone DANA approaching eastern coast. Expected landfall in 48 hours. Evacuate low-lying areas immediately.',
-      source: 'India Meteorological Department',
-      timestamp: new Date().toISOString(),
-      icon: '🌀'
-    },
-    {
-      id: 'demo-2',
-      type: 'Flood Warning',
-      severity: 'high',
-      location: 'Bihar, Eastern Uttar Pradesh',
-      message: 'Heavy rainfall causing flooding in Ganga basin. Water levels rising above danger mark.',
-      source: 'Central Water Commission',
-      timestamp: new Date(Date.now() - 3600000).toISOString(),
-      icon: '🌊'
-    },
-    {
-      id: 'demo-3',
-      type: 'Heat Wave',
-      severity: 'medium',
-      location: 'Rajasthan, Gujarat',
-      message: 'Severe heat wave conditions expected for next 5 days. Temperature may exceed 45°C.',
-      source: 'IMD Regional Center',
-      timestamp: new Date(Date.now() - 7200000).toISOString(),
-      icon: '🔥'
-    },
-    {
-      id: 'demo-4',
-      type: 'Earthquake Advisory',
-      severity: 'low',
-      location: 'Himalayan Region',
-      message: 'Minor seismic activity detected. No immediate danger but remain alert.',
-      source: 'National Center for Seismology',
-      timestamp: new Date(Date.now() - 86400000).toISOString(),
-      icon: '📳'
-    }
-  ];
-
-  // Fetch statistics
-  const fetchStats = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      if (token) {
-        const response = await fetch('http://localhost:5000/api/stats', {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (response.ok) {
-          const data = await response.json();
-          setStats(data);
-          return;
-        }
-      }
-    } catch (error) {
-      console.log('Using demo stats');
-    }
-    
-    // Demo stats
-    setStats({
-      beneficiaries: 12547,
-      aidDistributed: 45230,
-      activeWorkers: 342,
-      regionsServed: 28
-    });
-  };
-
-  // Severity color mapping
-  const getSeverityColor = (severity) => {
-    switch (severity) {
-      case 'critical': return 'bg-red-500 border-red-600';
-      case 'high': return 'bg-orange-500 border-orange-600';
-      case 'medium': return 'bg-yellow-500 border-yellow-600';
-      case 'low': return 'bg-blue-500 border-blue-600';
-      default: return 'bg-gray-500 border-gray-600';
-    }
-  };
-
-  const getSeverityBg = (severity) => {
-    switch (severity) {
-      case 'critical': return 'bg-red-50 border-red-200';
-      case 'high': return 'bg-orange-50 border-orange-200';
-      case 'medium': return 'bg-yellow-50 border-yellow-200';
-      case 'low': return 'bg-blue-50 border-blue-200';
-      default: return 'bg-gray-50 border-gray-200';
-    }
-  };
-
-  const isLoggedIn = !!localStorage.getItem('token');
 
   return (
     <div className="min-h-screen">
@@ -254,78 +79,10 @@ const Home = () => {
         </div>
       </section>
 
-      {/* ==================== DISASTER WARNINGS SECTION ==================== */}
-      <section className="py-12 bg-gray-50">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="flex items-center justify-between mb-8">
-            <div>
-              <h2 className="text-3xl font-bold text-gray-800 flex items-center gap-3">
-                <span className="text-4xl">⚠️</span>
-                Active Disaster Warnings
-              </h2>
-              <p className="text-gray-600 mt-2">
-                Real-time alerts from government and meteorological sources
-              </p>
-            </div>
-            <button 
-              onClick={fetchDisasterWarnings}
-              className="px-4 py-2 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 transition-colors flex items-center gap-2"
-            >
-              🔄 Refresh
-            </button>
-          </div>
-
-          {loadingWarnings ? (
-            <div className="flex justify-center py-12">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-            </div>
-          ) : warnings.length === 0 ? (
-            <div className="bg-green-50 border border-green-200 rounded-xl p-8 text-center">
-              <span className="text-5xl mb-4 block">✅</span>
-              <p className="text-green-800 text-lg font-medium">No active warnings at this time</p>
-              <p className="text-green-600">All regions are currently safe</p>
-            </div>
-          ) : (
-            <div className="grid gap-4">
-              {warnings.map((warning, index) => (
-                <div
-                  key={warning.id}
-                  className={`border-l-4 rounded-xl p-6 shadow-sm hover:shadow-md transition-all ${getSeverityBg(warning.severity)}`}
-                  style={{ 
-                    animationDelay: `${index * 0.1}s`,
-                    animation: 'fadeInUp 0.5s ease-out forwards'
-                  }}
-                >
-                  <div className="flex items-start gap-4">
-                    <span className="text-4xl">{warning.icon}</span>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-3 mb-2">
-                        <h3 className="text-xl font-bold text-gray-800">
-                          {warning.type}
-                        </h3>
-                        <span className={`px-3 py-1 rounded-full text-xs font-bold text-white ${getSeverityColor(warning.severity)}`}>
-                          {warning.severity.toUpperCase()}
-                        </span>
-                      </div>
-                      <p className="text-gray-600 mb-2">
-                        📍 <strong>{warning.location}</strong>
-                      </p>
-                      <p className="text-gray-700 mb-3">{warning.message}</p>
-                      <div className="flex items-center gap-4 text-sm text-gray-500">
-                        <span>📡 Source: {warning.source}</span>
-                        <span>🕐 {new Date(warning.timestamp).toLocaleString()}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
+      <p className="text-center p-5 bg-amber-50 text-amber-950">For emergency warnings and evacuation orders, follow your local authorities.</p>
 
       {/* ==================== STATISTICS SECTION ==================== */}
-      <section className="py-16 bg-white">
+      {stats && <section className="py-16 bg-white">
         <div className="max-w-7xl mx-auto px-4">
           <h2 className="text-3xl font-bold text-center text-gray-800 mb-12">
             📈 Our Impact
@@ -334,7 +91,7 @@ const Home = () => {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             {[
               { label: 'Beneficiaries Registered', value: stats.beneficiaries.toLocaleString(), icon: '👥', color: 'blue' },
-              { label: 'Aid Packages Distributed', value: stats.aidDistributed.toLocaleString(), icon: '📦', color: 'green' },
+              { label: 'Completed Distributions', value: stats.aidDistributed.toLocaleString(), icon: '📦', color: 'green' },
               { label: 'Active Field Workers', value: stats.activeWorkers.toLocaleString(), icon: '👷', color: 'orange' },
               { label: 'Regions Served', value: stats.regionsServed.toLocaleString(), icon: '🗺️', color: 'purple' },
             ].map((stat, index) => (
@@ -351,7 +108,7 @@ const Home = () => {
             ))}
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* ==================== FEATURES SECTION ==================== */}
       <section id="features" className="py-16 bg-gray-50">
@@ -427,7 +184,7 @@ const Home = () => {
               { step: 1, icon: '📝', title: 'Register', desc: 'Field workers register affected people with photo and location' },
               { step: 2, icon: '✅', title: 'Verify', desc: 'System verifies identity and checks for duplicates' },
               { step: 3, icon: '🚚', title: 'Plan', desc: 'Logistics optimize delivery routes' },
-              { step: 4, icon: '📦', title: 'Distribute', desc: 'Aid is distributed with blockchain logging' },
+              { step: 4, icon: '📦', title: 'Distribute', desc: 'Aid is distributed with an audit receipt' },
               { step: 5, icon: '📊', title: 'Track', desc: 'Donors and admins track all operations' },
             ].map((item, index) => (
               <React.Fragment key={index}>

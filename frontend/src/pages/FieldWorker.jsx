@@ -12,10 +12,10 @@
  */
 
 import React, { useState, useRef, useEffect } from 'react';
-import { useAuth } from '../App';
+import { useAuth } from '../utils/authContext';
 import { beneficiaryAPI } from '../utils/api';
-import { queueBeneficiary, getAllQueuedBeneficiaries, getSyncQueueStatus } from '../utils/indexedDB';
-import SyncButton from '../components/SyncButton';
+import { queueBeneficiary, getSyncQueueStatus } from '../utils/indexedDB';
+import SyncButton from '../components/syncButton';
 import {
   User, MapPin, Camera, Save, Plus, Trash2,
   CheckCircle, AlertCircle, Users, Home, Phone,
@@ -53,7 +53,7 @@ const FieldWorker = () => {
   const streamRef = useRef(null);
   
   // Queue state
-  const [queuedRecords, setQueuedRecords] = useState([]);
+
   const [syncStatus, setSyncStatus] = useState(null);
   
   // UI state
@@ -73,8 +73,7 @@ const FieldWorker = () => {
   
   const loadQueuedRecords = async () => {
     try {
-      const records = await getAllQueuedBeneficiaries();
-      setQueuedRecords(records);
+
       const status = await getSyncQueueStatus();
       setSyncStatus(status);
     } catch (err) {
@@ -199,11 +198,13 @@ const FieldWorker = () => {
     setSuccess(false);
     setNeedsReviewNotice(false);
     
+    let beneficiaryData;
     try {
       // Prepare beneficiary data
-      const beneficiaryData = {
+      beneficiaryData = {
+        offlineId: crypto.randomUUID(),
         ...formData,
-        age: parseInt(formData.age) || null,
+        age: formData.age === '' ? undefined : Number(formData.age),
         familySize: parseInt(formData.familySize) || 1,
         dependents: parseInt(formData.dependents) || 0,
         address: {
@@ -246,17 +247,13 @@ const FieldWorker = () => {
       console.error('Submit error:', err);
       
       // If network error, queue offline
-      if (!isOnline || err.offline || err.message === 'Network Error') {
+      if (isOnline && err.offline) {
         try {
-          await queueBeneficiary({
-            ...formData,
-            latitude: location?.latitude,
-            longitude: location?.longitude
-          });
+          await queueBeneficiary(beneficiaryData);
           setSuccess(true);
           resetForm();
           await loadQueuedRecords();
-        } catch (queueErr) {
+        } catch {
           setError('Failed to save offline');
         }
       } else {

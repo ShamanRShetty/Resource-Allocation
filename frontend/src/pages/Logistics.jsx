@@ -1,3 +1,5 @@
+import Dispatch from '../components/Dispatch';
+import api, { beneficiaryAPI, logisticsAPI } from '../utils/api';
 /**
  * Logistics Page - MapLibre Version with OSRM Routing
  * 
@@ -15,6 +17,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 const Logistics = () => {
   const [beneficiaries, setBeneficiaries] = useState([]);
   const [selectedBeneficiaries, setSelectedBeneficiaries] = useState([]);
+  const [matches, setMatches] = useState([]);
   const [supplies, setSupplies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -49,34 +52,19 @@ const Logistics = () => {
         map.current = null;
       }
     };
-  }, []);
+  }, [loading]);
 
   const fetchData = async () => {
     try {
-      const token = localStorage.getItem('token');
-      
-      const benResponse = await fetch('http://localhost:5000/api/beneficiaries', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      
-      if (benResponse.ok) {
-        const benData = await benResponse.json();
-        const withCoords = benData.beneficiaries?.filter(b => 
-          b.location?.coordinates?.[0] && b.location?.coordinates?.[1] &&
-          b.location.coordinates[0] !== 0 && b.location.coordinates[1] !== 0
-        ) || [];
-        setBeneficiaries(withCoords);
-      }
-
-      const supplyResponse = await fetch('http://localhost:5000/api/logistics/resources', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      
-      if (supplyResponse.ok) {
-        const supplyData = await supplyResponse.json();
-        setSupplies(supplyData.resources || []);
-      }
-
+      const [households, plan, stock] = await Promise.all([
+        beneficiaryAPI.getAll({ limit: 500, status: 'active' }),
+        logisticsAPI.match(),
+        logisticsAPI.getResources({ limit: 500, status: 'usable' })
+      ]);
+      setBeneficiaries(households.data.beneficiaries.filter(b =>
+        b.location?.coordinates?.length === 2 && b.location.coordinates.every(Number.isFinite)));
+      setMatches(plan.data.matches);
+      setSupplies(stock.data.resources);
       setLoading(false);
     } catch (err) {
       console.error('Error fetching data:', err);
@@ -84,6 +72,14 @@ const Logistics = () => {
       setLoading(false);
     }
   };
+
+  async function reserve(resourceId, id, quantity, release = false) {
+    try {
+      setError('');
+      await api.post('/logistics/allocate', { resourceId, beneficiaryIds: [id], quantityPerBeneficiary: quantity, release });
+      await fetchData();
+    } catch (error) { setError(error.response?.data.message || 'Reservation failed'); }
+  }
 
   const handleSelectBeneficiary = (beneficiaryId) => {
     setSelectedBeneficiaries(prev => {
@@ -126,14 +122,14 @@ const Logistics = () => {
       return;
     }
 
+    if (!map.current?.isStyleLoaded()) return setError('Map is unavailable. Check connectivity.');
+    setError('');
     setGeneratingRoute(true);
     setRouteInfo(null);
     clearMap();
 
     try {
-      const selected = beneficiaries.filter(b => 
-        selectedBeneficiaries.includes(b._id)
-      );
+      const selected = selectedBeneficiaries.map(id => beneficiaries.find(b => b._id === id));
 
       // Build coordinates for OSRM API
       // Format: lng,lat;lng,lat;lng,lat
@@ -142,12 +138,12 @@ const Logistics = () => {
         return `${coords[0]},${coords[1]}`;
       }).join(';');
 
-      // Use OSRM public demo server (FREE!)
+      // OSRM Trip orders the intermediate stops, keeping the chosen endpoints.
       // For production, you should host your own OSRM instance
-      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${coordinates}`;
+      const osrmUrl = `${import.meta.env.VITE_OSRM_URL || 'https://router.project-osrm.org'}/trip/v1/driving/${coordinates}`;
       
       const response = await fetch(
-        `${osrmUrl}?overview=full&geometries=geojson&steps=true`
+        `${osrmUrl}?roundtrip=false&source=first&destination=last&overview=full&geometries=geojson&steps=true`
       );
 
       if (!response.ok) {
@@ -156,8 +152,11 @@ const Logistics = () => {
 
       const data = await response.json();
 
-      if (data.routes && data.routes.length > 0) {
-        const route = data.routes[0];
+      if (!data.trips?.length || data.trips.length !== 1) throw new Error('No connected route');
+      selected.forEach((stop, i) => { stop.routeIndex = data.waypoints[i].waypoint_index; });
+      selected.sort((a,b) => a.routeIndex - b.routeIndex);
+      if (data.trips.length) {
+        const route = data.trips[0];
 
         // Add route line to map
         const routeGeoJSON = {
@@ -209,13 +208,7 @@ const Logistics = () => {
             .setLngLat(ben.location.coordinates)
             .setPopup(
               new maplibregl.Popup({ offset: 25 })
-                .setHTML(`
-                  <div style="padding: 8px;">
-                    <strong>${ben.name}</strong><br/>
-                    <span style="color: #666;">${ben.address?.village || 'Unknown'}</span><br/>
-                    <span style="font-size: 12px;">Stop #${index + 1}</span>
-                  </div>
-                `)
+                .setText(`Stop ${index + 1}: ${ben.name} · ${ben.address?.village || 'Unknown'}`)
             )
             .addTo(map.current);
 
@@ -332,7 +325,9 @@ const Logistics = () => {
             </div>
 
             <div className="mt-6">
+              <p className="text-sm text-gray-600 mb-2">Routing sends selected coordinates to OSRM. Confirm road safety locally before travel.</p>
               <button
+                title="Routing shares stop coordinates with the configured OSRM provider. Check road safety locally."
                 onClick={generateRoute}
                 disabled={selectedBeneficiaries.length < 2 || generatingRoute}
                 className={`w-full py-3 px-6 rounded-lg font-semibold text-white transition-all ${
@@ -404,6 +399,43 @@ const Logistics = () => {
           </div>
         </div>
 
+        <Dispatch households={beneficiaries} />
+        <section className="mt-8 bg-white rounded-xl shadow p-6">
+          <h2 className="text-xl font-semibold">Needs and available stock</h2>
+          <p className="text-sm text-gray-600 mb-3">Eligible households in priority order. Confirm units and availability before dispatch.</p>
+          {matches.map(m => <div key={m.needType} className="py-3 border-t">
+            <strong className="capitalize">{m.needType}</strong> · {m.totalNeeded} requested · {m.totalAvailable} available · {m.reservedForEligible} reserved · {Math.max(0,m.gap)} short
+            {m.beneficiaries.map((b, i) => {
+              const options = supplies.filter(r => r.type === m.needType && !r.isExpired);
+              const held = options.find(r => r.reservations?.some(h => h.beneficiary === b.id));
+              return <div className="flex items-center flex-wrap gap-2 my-2" key={b.id + i}>
+                <span>{b.name} · {b.priority} · {b.quantity} requested</span>
+                {held ? <button className="btn-secondary" onClick={() => reserve(held._id, b.id, undefined, true)}>Release {held.name}</button>
+                  : options.filter(r => r.availableQuantity >= b.quantity).map(r =>
+                    <button className="btn-secondary" key={r._id} onClick={() => reserve(r._id,b.id,b.quantity)}>
+                      Reserve {b.quantity} {r.unit} of {r.name}
+                    </button>)}
+              </div>;
+            })}
+          </div>)}
+          {!matches.length && <p>No eligible requests.</p>}
+          <form className="flex flex-wrap gap-2 mt-4" onSubmit={async e => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const data = Object.fromEntries(new FormData(form));
+            try {
+              await logisticsAPI.addResource({ ...data, quantity: Number(data.quantity) });
+              form.reset();
+              await fetchData();
+            } catch (error) { setError(error.response?.data.message || 'Could not add stock'); }
+          }}>
+            <input className="input" required name="name" placeholder="Supply name" />
+            <select className="input" name="type" aria-label="Supply type">{['water','food','shelter','medicine','hygiene','clothing','other'].map(t => <option key={t}>{t}</option>)}</select>
+            <input className="input" required name="quantity" type="number" min="1" placeholder="Quantity" />
+            <input className="input" required name="unit" placeholder="Unit (e.g. litres)" />
+            <button className="btn-primary">Add stock</button>
+          </form>
+        </section>
         {/* Supply Matching Section */}
         <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
           <h2 className="text-xl font-semibold text-gray-800 mb-4">
@@ -425,16 +457,16 @@ const Logistics = () => {
                   <p className="text-sm text-gray-500">{supply.type}</p>
                   <div className="mt-2 flex justify-between items-center">
                     <span className="text-lg font-bold text-blue-600">
-                      {supply.availableQuantity || supply.quantity} {supply.unit}
+                      {supply.availableQuantity ?? supply.quantity} {supply.unit}
                     </span>
                     <span className={`px-2 py-1 rounded text-xs ${
-                      (supply.availableQuantity || supply.quantity) > 100 
+                      (supply.availableQuantity ?? supply.quantity) > 100
                         ? 'bg-green-100 text-green-800' 
-                        : (supply.availableQuantity || supply.quantity) > 20 
+                        : (supply.availableQuantity ?? supply.quantity) > 20
                           ? 'bg-yellow-100 text-yellow-800'
                           : 'bg-red-100 text-red-800'
                     }`}>
-                      {(supply.availableQuantity || supply.quantity) > 100 ? 'In Stock' : (supply.availableQuantity || supply.quantity) > 20 ? 'Low' : 'Critical'}
+                      {(supply.availableQuantity ?? supply.quantity) > 100 ? 'In Stock' : (supply.availableQuantity ?? supply.quantity) > 20 ? 'Low' : 'Critical'}
                     </span>
                   </div>
                 </div>

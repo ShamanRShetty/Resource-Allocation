@@ -11,13 +11,15 @@
   3. Uses free Nominatim API for reverse geocoding
 */
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { saveToOfflineQueue, getOfflineQueue } from '../utils/indexedDB';
-import { useAuth } from '../App';  
+import React, { useState, useRef, useEffect } from 'react';
+import { queueBeneficiary } from '../utils/indexedDB';
+import { beneficiaryAPI } from '../utils/api';
+import SyncButton from '../components/syncButton';
+import { useAuth } from '../utils/authContext';
 
 const Register = () => {
   // Form data state
-  const { token } = useAuth();
+  const { isOnline } = useAuth();
   const [formData, setFormData] = useState({
     name: '',
     age: '',
@@ -49,9 +51,6 @@ const Register = () => {
   // Form states
   const [submitting, setSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState({ type: '', text: '', needsReview: false });
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const [offlineCount, setOfflineCount] = useState(0);
-
   // Refs for video and canvas
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -61,23 +60,6 @@ const Register = () => {
     'Food', 'Water', 'Shelter', 'Medical', 'Clothing', 
     'Sanitation', 'Baby Supplies', 'Elderly Care'
   ];
-
-  // Monitor online/offline status
-  useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-    
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    
-    // Get offline queue count
-    getOfflineQueue().then(queue => setOfflineCount(queue.length));
-    
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
 
   // Cleanup camera stream on unmount
   useEffect(() => {
@@ -366,96 +348,51 @@ const Register = () => {
     setSubmitMessage({ type: '', text: '' });
 
     // Validate required fields
-    if (!formData.name || !formData.phone) {
-      setSubmitMessage({ type: 'error', text: 'Name and phone are required' });
+    if (!formData.name.trim()) {
+      setSubmitMessage({ type: 'error', text: 'Name is required' });
       setSubmitting(false);
       return;
     }
 
     try {
+      const needsMap = {
+        Food: 'food', Water: 'water', Shelter: 'shelter', Medical: 'medicine',
+        Clothing: 'clothing', Sanitation: 'hygiene', 'Baby Supplies': 'other', 'Elderly Care': 'other'
+      };
+      const { village, district, region, coordinates } = formData.location;
+      const payload = {
+        offlineId: crypto.randomUUID(),
+        name: formData.name.trim(),
+        age: formData.age === '' ? undefined : Number(formData.age),
+        gender: formData.gender,
+        phone: formData.phone.trim(),
+        nationalId: formData.idNumber.trim(),
+        familySize: Number(formData.familySize || 1),
+        address: { village, district, region },
+        latitude: coordinates.lat,
+        longitude: coordinates.lng,
+        biometric: formData.faceImage ? { faceImageData: formData.faceImage } : undefined,
+        needs: formData.needs.map(label => ({ type: needsMap[label], description: label, quantity: 1 }))
+      };
+
+      let queued = !isOnline;
+      let needsReview = false;
       if (isOnline) {
-        const needsMap = {
-  "Food": "food",
-  "Water": "water",
-  "Shelter": "shelter",
-  "Medical": "medicine",
-  "Clothing": "clothing",
-  "Sanitation": "hygiene",
-  "Baby Supplies": "hygiene", 
-  "Elderly Care": "hygiene"
-};
-        const payload = {
-      name: formData.name,
-      age: parseInt(formData.age) || null,
-      gender: formData.gender,
-      phone: formData.phone,
-      nationalId: formData.idNumber,
-      familySize: parseInt(formData.familySize) || 1,
-
-      address: {
-        village: formData.location.village,
-        district: formData.location.district,
-        region: formData.location.region
-      },
-
-      latitude: formData.location.coordinates.lat,
-      longitude: formData.location.coordinates.lng,
-
-      biometric: formData.faceImage 
-        ? { faceImageData: formData.faceImage }
-        : undefined,
-
-      
-
-needs: formData.needs.map(n => ({ type: needsMap[n] }))
-
-    };
-
-        // Submit to server
-        const response = await fetch('http://localhost:5000/api/beneficiaries', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify(payload)
-
-        });
-
-        const data = await response.json();
-
-        if (response.ok) {
-          setSubmitMessage({
-            type: 'success',
-            text: 'Beneficiary registered successfully!',
-            needsReview: Boolean(data.needsReview)
-          });
-          resetForm();
-        } else {
-          throw new Error(data.message || 'Registration failed');
+        try {
+          const response = await beneficiaryAPI.register(payload);
+          needsReview = Boolean(response.data.needsReview);
+        } catch (error) {
+          if (!error.offline) throw error;
+          queued = true;
         }
-      } else {
-        // Save to offline queue
-        await saveToOfflineQueue({
-          type: 'beneficiary_registration',
-          data: formData,
-          timestamp: new Date().toISOString()
-        });
-        
-        setSubmitMessage({ 
-          type: 'success', 
-          text: 'Saved offline! Will sync when connection is restored.' 
-        });
-        
-        // Update offline count
-        const queue = await getOfflineQueue();
-        setOfflineCount(queue.length);
-        
-        resetForm();
       }
+      if (queued) await queueBeneficiary(payload);
+      setSubmitMessage({ type: 'success', needsReview, text: queued
+        ? 'Saved on this device. Pending server validation.'
+        : 'Beneficiary registered successfully!' });
+      resetForm();
     } catch (err) {
-      console.error('Submit error:', err);
-      setSubmitMessage({ type: 'error', text: err.message });
+      setSubmitMessage({ type: 'error', text: err.response?.data?.message || err.message });
     } finally {
       setSubmitting(false);
     }
@@ -483,64 +420,6 @@ needs: formData.needs.map(n => ({ type: needsMap[n] }))
     setCapturedImage(null);
     stopCamera();
   };
-  const syncOfflineData = async () => {
-  try {
-    const queue = await getOfflineQueue();
-
-    if (queue.length === 0) {
-      setSubmitMessage({ type: "success", text: "No offline records to sync." });
-      return;
-    }
-
-    setSubmitMessage({ type: "info", text: "Syncing offline data..." });
-
-    const response = await fetch("http://localhost:5000/api/sync/upload", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${token}`
-      },
-      body: JSON.stringify({
-        records: queue,
-        deviceId: "browser-client",
-        deviceInfo: navigator.userAgent
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message || "Sync failed");
-    }
-
-    // Clear synced items from IndexedDB
-    const request = indexedDB.open("ResilienceHubDB", 3);
-
-request.onsuccess = () => {
-  const db = request.result;
-  const tx = db.transaction("offlineQueue", "readwrite");
-  const store = tx.objectStore("offlineQueue");
-  store.clear();
-};
-
-
-
-
-    setSubmitMessage({
-      type: "success",
-      text: `Sync complete! ${data.results.success.length} records uploaded.`
-    });
-
-    // Re-count offline queue
-    getOfflineQueue().then(q => setOfflineCount(q.length));
-
-  } catch (err) {
-    console.error("Sync error:", err);
-    setSubmitMessage({ type: "error", text: err.message });
-  }
-};
-
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-8 px-4">
       <div className="max-w-2xl mx-auto">
@@ -567,21 +446,10 @@ request.onsuccess = () => {
         isOnline ? 'bg-green-500' : 'bg-yellow-500'
       }`}
     ></span>
-    {isOnline ? 'Online' : `Offline (${offlineCount} pending)`}
+    {isOnline ? 'Online' : 'Offline'}
   </div>
 
-  {/* Sync Now Button */}
-  {offlineCount > 0 && (
-    <button
-      type="button"
-      onClick={syncOfflineData}
-      className="px-5 py-2 bg-green-600 text-white rounded-full shadow hover:bg-green-700 transition flex items-center gap-2"
-    >
-      <span>🔄</span>
-      <span>Sync Now ({offlineCount} pending)</span>
-    </button>
-  )}
-
+  <SyncButton />
 </div>
 
 
@@ -750,7 +618,7 @@ request.onsuccess = () => {
               )}
 
               {/* Coordinates Display */}
-              {formData.location.coordinates.lat && (
+              {formData.location.coordinates.lat != null && (
                 <div className="mt-3 p-3 bg-blue-50 rounded-lg text-sm">
                   <span className="font-medium">📍 Coordinates: </span>
                   {formData.location.coordinates.lat.toFixed(6)}, 
@@ -843,14 +711,13 @@ request.onsuccess = () => {
               
               <div>
                 <label className="block text-sm font-medium text-gray-600 mb-1">
-                  Phone Number *
+                  Phone number (optional)
                 </label>
                 <input
                   type="tel"
                   name="phone"
                   value={formData.phone}
                   onChange={handleInputChange}
-                  required
                   placeholder="Enter phone number"
                   className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
                 />

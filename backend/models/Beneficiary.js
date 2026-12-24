@@ -36,6 +36,8 @@ const BeneficiarySchema = new mongoose.Schema({
   
   nationalId: {
     type: String,
+    unique: true,
+    set: value => value?.trim() || undefined,
     trim: true,
     sparse: true
   },
@@ -68,12 +70,11 @@ const BeneficiarySchema = new mongoose.Schema({
   location: {
     type: {
       type: String,
-      enum: ['Point'],
-      default: 'Point'
+      enum: ['Point']
     },
     coordinates: {
       type: [Number],
-      default: [0, 0],
+      default: undefined,
       required: false
     }
   },
@@ -96,7 +97,7 @@ const BeneficiarySchema = new mongoose.Schema({
   losses: [{
     type: {
       type: String,
-      enum: ['death', 'missing_person', 'home_destroyed', 'home_damaged', 'livelihood_lost', 'property_damage'],
+      enum: ['death', 'missing_person', 'home_destroyed', 'home_damaged', 'livelihood_lost', 'property_damage','infrastructure','injury','livestock_loss','crop_damage'],
       required: true
     },
     description: String,
@@ -154,6 +155,7 @@ const BeneficiarySchema = new mongoose.Schema({
   
   offlineId: {
     type: String,
+    unique: true,
     sparse: true
   },
   
@@ -371,7 +373,7 @@ BeneficiarySchema.methods.calculateVulnerabilityScore = function() {
   else if (this.familySize >= 3) breakdown.family += 5;
   
   if (this.age >= 65) breakdown.family += 5; // Elderly
-  if (this.age <= 5) breakdown.family += 5; // Young child
+  if (this.age != null && this.age <= 5) breakdown.family += 5; // Young child
   
   if (this.dependents >= 4) breakdown.family += 5;
   else if (this.dependents >= 2) breakdown.family += 3;
@@ -537,5 +539,16 @@ BeneficiarySchema.statics.getPriorityStats = async function() {
   
   return stats;
 };
+
+// Keep biometric templates and internal storage paths off the wire.
+BeneficiarySchema.set('toJSON', {
+  transform(_doc, result) {
+    if (result.biometric?.faceEmbedding?.length === 128 || result.biometric?.faceImagePath) {
+      result.faceStatus = 'enrolled';
+    }
+    delete result.biometric;
+    return result;
+  }
+});
 
 module.exports = mongoose.model('Beneficiary', BeneficiarySchema);

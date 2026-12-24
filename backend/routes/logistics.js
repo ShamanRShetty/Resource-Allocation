@@ -35,7 +35,7 @@ const { protect } = require('../middleware/auth');
 const { authorize } = require('../middleware/roleCheck');
 
 // All routes require authentication
-router.use(protect);
+router.use(protect, authorize('field_worker','ngo','admin'));
 
 // ========================================
 // LOGISTICS OPERATIONS
@@ -114,7 +114,8 @@ router.get('/resources', async (req, res) => {
 
     const query = {};
     if (type) query.type = type;
-    if (status) query.status = status;
+    if (status === 'usable') query.status = { $in: ['available','reserved'] };
+    else if (status) query.status = status;
     if (search) {
       query.$or = [
         { name: { $regex: search, $options: 'i' } },
