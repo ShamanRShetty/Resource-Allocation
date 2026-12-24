@@ -23,6 +23,9 @@ function point(latitude, longitude) {
 
 // Mongoose propagates this session to inventory, beneficiary, aid and ledger writes.
 async function transaction(work) {
+  // A reset must roll back its handovers and reports along with the rest of the dataset.
+  const session = mongoose.transactionAsyncLocalStorage?.getStore()?.session;
+  if (session?.inTransaction()) return work(session);
   for (let attempt = 0; ; attempt++) {
     try {
       return await mongoose.connection.transaction(work);

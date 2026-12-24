@@ -21,6 +21,26 @@ Open `http://127.0.0.1:5173/login` on the same computer. Use the quick-login but
 
 The demo creates missing accounts in `resilience_demo` on the local replica set at port 27018. It keeps existing records and generates a new signing key each time it starts. Sign in again after restarting. Use synthetic data only. The demo credentials are public and the build is for loopback use only. Build again without `VITE_DEMO` for other environments. Optional sample data is separate. After starting the replica set, `npm --prefix backend run seed` populates only the local `resilience_sample` database on port 27018. It ignores `MONGO_URI` and refuses to overwrite existing data. The demo still uses `resilience_demo`.
 
+## Reset the website's relief data and keep logins
+
+Use this only for a **test or demonstration database**. It replaces every household and related relief record, including the entire audit history. It does more than remove the three records flagged by the review tool. Login accounts, passwords, roles, unrelated collections and existing indexes are preserved.
+
+1. Finish any offline sync on each device. Close the website and stop all API servers, scheduled jobs and other writers using this database. Old unsynced registrations can otherwise return after the reset.
+2. In `backend/.env`, set `MONGO_URI` to the same Atlas database used by the website. Include the exact database name after the host slash and before the query string. Without a name MongoDB normally selects `test`. A shell environment variable takes precedence over the file. The reset needs database read/write access, transaction support and an existing active application administrator.
+3. From PowerShell in the repository root, run the preview. Verify the host, database, login count and collection counts. If the numbers are unexpected, stop and check the URI.
+
+```powershell
+cd backend
+node reset-and-seed.js --preview
+```
+
+4. From the same directory, run `node reset-and-seed.js`. Type the exact confirmation shown, including the database name, to replace the listed records. Enter alone cancels. There is no automatic confirmation.
+5. After success, save the printed tracking ID. Start the normal backend with `npm start` and the frontend with `npm --prefix frontend run dev` from the repository root in another terminal. Use your existing credentials. The local `npm run demo` command uses a different database. Refresh Distribution and Recovery online to update device caches.
+
+The reset writes raw BSON for each nonempty affected collection and a count manifest to a new `resilience-backup-*` folder in your home directory. **The backup is unencrypted and may contain sensitive data.** Keep it private and outside Git. It excludes login accounts, indexes, browser storage and uploaded files. For recovery, restore the BSON into a separate empty database with MongoDB Database Tools and verify it before replacing any data. The reset does not remove uploaded files.
+
+The database changes run in one transaction. Failed seed validation aborts the changes. If the connection drops during commit, check the preview before retrying. The replacement includes ten synthetic households, five supplies, three completed handovers, one recovery case and housing program, one packed shipment, and a fresh ledger. Old tracking IDs and receipts will no longer work. Sample activity references existing active staff and donor accounts when available, with an administrator fallback for staff. No sample login credentials are added.
+
 ## Review registrations safely
 
 Set `MONGO_URI` privately in the environment or in the ignored `backend/.env` file. Use a read-only account. If the URI omits the database name, the scanner looks for exactly one accessible database containing both users and beneficiaries. If several match, specify the database name after the host slash and before the query string. Run the following command from the repository root.

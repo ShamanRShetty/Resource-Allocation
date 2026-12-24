@@ -58,7 +58,10 @@ const createUsers = async () => {
 const createBeneficiaries = async (fieldWorkerId) => {
   console.log('Creating test beneficiaries (Odisha, India)...');
 
-  const districts = ['Puri', 'Ganjam', 'Kendrapara', 'Jagatsinghpur'];
+  const names = ['Asha Das', 'Mohan Sahu', 'Kavita Nayak', 'Rohan Behera', 'Nila Patra',
+    'Suraj Rao', 'Mira Jena', 'Amit Sethy', 'Priya Mishra', 'Suman Panda'];
+  const districts = ['Puri', 'Puri', 'Puri', 'Ganjam', 'Ganjam', 'Ganjam',
+    'Kendrapara', 'Kendrapara', 'Jagatsinghpur', 'Jagatsinghpur'];
   const villages = ['Satapada', 'Gopalpur', 'Rajnagar', 'Erasama', 'Kakatpur', 'Astaranga', 'Parikud', 'Mahakalapada'];
   const needTypes = ['food', 'water', 'shelter', 'medicine', 'clothing'];
   const priorities = ['critical', 'high', 'medium', 'low'];
@@ -67,22 +70,22 @@ const createBeneficiaries = async (fieldWorkerId) => {
 
   for (let i = 1; i <= 10; i++) {
     beneficiaries.push({
-      name: `Beneficiary ${i} (Family Head)`,
+      name: names[i - 1],
+      notes: 'Synthetic training household',
       age: 25 + Math.floor(Math.random() * 45),
       gender: i % 2 === 0 ? 'male' : 'female',
-      nationalId: `AADHAR${String(i).padStart(12, '0')}`,
-      phone: `+91${97780 + i}${String(Math.floor(Math.random() * 99999)).padStart(5, '0')}`,
+      nationalId: `SAMPLE-${String(i).padStart(3, '0')}`,
       familySize: 3 + Math.floor(Math.random() * 6),
       dependents: Math.floor(Math.random() * 4),
       address: {
         village: villages[i % villages.length] + ` Village`,
         block: 'Cyclone-Affected Block',
-        district: districts[Math.floor(i / 3)],
+        district: districts[i - 1],
         state: 'Odisha',
         pincode: '754000',
         country: 'India'
       },
-      location: getIndianLocation(i),
+      location: getIndianLocation(i - 1),
       needs: [
         {
           type: needTypes[i % 5],
@@ -124,7 +127,7 @@ const createResources = async (donorId, adminId) => {
       unitValue: 2500,
       minimumStock: 100,
       donor: donorId,
-      donorName: 'India Cares Foundation',
+      donorName: 'Sample inventory',
       storageLocation: { warehouseId: 'WH-BBSR-01', warehouseName: 'Bhubaneswar Central Warehouse', section: 'Food', shelf: 'A1' },
       location: { type: 'Point', coordinates: warehouseCoordinates },
       addedBy: adminId,
@@ -192,7 +195,7 @@ const createResources = async (donorId, adminId) => {
     }
   ];
 
-  const created = await Resource.create(resources);
+  const created = await Resource.create(resources, { ordered: true });
   console.log(`Created ${created.length} resources`);
   return created;
 };
@@ -208,11 +211,15 @@ async function seedSample() {
   }
   await Promise.all(Object.values(mongoose.models).map(model => model.init()));
   const users = await createUsers();
+  await seedRelief(users);
+}
+
+async function seedRelief(users) {
   const admin = users.find(u => u.role === 'admin');
-  const worker = users.find(u => u.role === 'field_worker');
+  const worker = users.find(u => u.role === 'field_worker') || admin;
   const donor = users.find(u => u.role === 'donor');
   const households = await createBeneficiaries(worker.id);
-  const stock = await createResources(donor.id, admin.id);
+  const stock = await createResources(donor?.id, admin.id);
 
   // Use the same stock, priority and audit updates as a real handover.
   for (const item of stock.slice(0, 3)) {
@@ -231,6 +238,7 @@ async function seedSample() {
 }
 
 module.exports = seedSample;
+module.exports.seedRelief = seedRelief;
 if (require.main === module) {
   mongoose.connect('mongodb://127.0.0.1:27018/resilience_sample?directConnection=true')
     .then(seedSample)

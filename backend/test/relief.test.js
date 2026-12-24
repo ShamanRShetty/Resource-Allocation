@@ -297,3 +297,67 @@ test('explicit database selection works without Atlas listing permissions', asyn
   assert.equal((await selectDatabase(client, uri + 'app')).databaseName, 'app');
   await assert.rejects(selectDatabase(client, uri, ''), /database-argument/);
 });
+
+test('reset backs up relief records, preserves accounts and rolls back a failed reseed', async t => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const reset = require('../reset-and-seed');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'reset-test-'));
+  const dbName = 'reset_test_' + randomUUID().replaceAll('-', '');
+  await mongoose.connect('mongodb://127.0.0.1:27018/?directConnection=true', { dbName });
+  const conn = mongoose.connection;
+  t.after(async () => {
+    if (conn.name === dbName) await conn.dropDatabase();
+    await mongoose.disconnect();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  await Promise.all(Object.values(mongoose.models).map(model => model.init()));
+  const password = randomUUID();
+  const admin = await User.create({ name: 'Admin', email: 'admin@example.invalid', role: 'admin', password });
+  const users = await User.collection.find().toArray();
+  const original = await Beneficiary.create({ name: 'Old registration', registeredBy: admin.id });
+  await conn.db.collection('unrelated').insertOne({ record: 'preserve' });
+  assert.equal(await reset(conn, () => false, root), null);
+  assert.equal(fs.readdirSync(root).length, 0);
+  const first = await reset(conn, () => true, root);
+  const file = fs.readFileSync(path.join(first.directory, 'beneficiaries.bson'));
+  assert.ok(mongoose.mongo.BSON.deserialize(file)._id.equals(original._id));
+  assert.equal(await Beneficiary.findById(original._id), null);
+  const state = await Ledger.find().sort('blockNumber').lean();
+  const verify = Ledger.verifyChain;
+  try {
+    Ledger.verifyChain = async () => ({ valid: false });
+    await assert.rejects(reset(conn, () => true, root), /verification failed/);
+  } finally {
+    Ledger.verifyChain = verify;
+  }
+  assert.deepEqual(await Ledger.find().sort('blockNumber').lean(), state);
+  assert.equal(await AidLog.countDocuments(), 3);
+  assert.ok(await mongoose.model('DeliveryTracking').exists({ trackingId: first.trackingId }));
+  const second = await reset(conn, () => true, root);
+  assert.deepEqual(second.after, first.after);
+  assert.notEqual(second.trackingId, first.trackingId);
+  assert.deepEqual(await User.collection.find().toArray(), users);
+  assert.equal(await conn.db.collection('unrelated').countDocuments(), 1);
+  assert.equal(await Resource.countDocuments({ distributedQuantity: 2 }), 3);
+  const server = app.listen(0, '127.0.0.1');
+  await require('node:events').once(server, 'listening');
+  t.after(() => server.close());
+  const api = 'http://127.0.0.1:' + server.address().port + '/api/';
+  const login = await fetch(api + 'auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: admin.email, password })
+  });
+  assert.equal(login.status, 200);
+  const { token } = await login.json();
+  const get = async route => {
+    const response = await fetch(api + route, { headers: { Authorization: 'Bearer ' + token } });
+    assert.equal(response.status, 200, route);
+    return response.json();
+  };
+  assert.equal((await get('stats')).beneficiaries, 10);
+  assert.equal((await get('recovery')).cases.length, 1);
+  assert.equal((await get('tracking/' + second.trackingId)).tracking.status, 'PACKED');
+  assert.ok((await get('logistics/match')).matches.length > 0);
+
+});
