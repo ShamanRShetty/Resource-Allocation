@@ -281,3 +281,19 @@ test('registration review selects only a unique matching database', async () => 
     assert.doesNotMatch(output, /private-value/);
   }
 });
+
+test('explicit database selection works without Atlas listing permissions', async () => {
+  const { selectDatabase, diagnostic } = require('../review-data');
+  const denied = Object.assign(new Error('private-value'), { code: 8000 });
+  const client = { db: (databaseName = 'app') => ({
+    databaseName,
+    admin: () => ({ listDatabases: async () => { throw denied; } }),
+    listCollections: () => { throw denied; }
+  }) };
+  const uri = 'mongodb+srv://example.invalid/';
+  await assert.rejects(selectDatabase(client, uri), denied);
+  assert.match(diagnostic(denied, 'database selection'), /--db/);
+  assert.equal((await selectDatabase(client, uri, 'relief')).databaseName, 'relief');
+  assert.equal((await selectDatabase(client, uri + 'app')).databaseName, 'app');
+  await assert.rejects(selectDatabase(client, uri, ''), /database-argument/);
+});

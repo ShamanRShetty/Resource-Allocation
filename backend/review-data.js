@@ -44,10 +44,15 @@ async function review(db, emit, showNames = false) {
   }
 }
 
-async function selectDatabase(client, uri) {
+async function selectDatabase(client, uri, databaseName) {
+  if (databaseName !== undefined) {
+    if (!databaseName.trim() || databaseName.startsWith('--')) throw new Error('database-argument');
+    return client.db(databaseName.trim());
+  }
   // The driver defaults to "test" when the URI omits a database.
   const explicit = /^mongodb(?:\+srv)?:\/\/[^/?]+\/[^/?]/i.test(uri);
-  const names = explicit ? [client.db().databaseName] :
+  if (explicit) return client.db();
+  const names =
     (await client.db().admin().listDatabases({ authorizedDatabases: true, nameOnly: true }))
       .databases.map(item => item.name).filter(name => !['admin', 'local', 'config'].includes(name));
   const matches = [];
@@ -67,15 +72,19 @@ async function selectDatabase(client, uri) {
 
 function diagnostic(error, stage) {
   // Driver messages may contain credentials or hostnames. Return only fixed text.
+  if (error.message === 'database-argument') return 'Provide the database name after --db.';
   if (error.message === 'ambiguous') return 'Multiple databases match. Specify the database in MONGO_URI before the ? query string.';
   if (error.message === 'missing') return 'No database with both users and beneficiaries was visible. Check the database name and read permissions.';
   if (stage === 'configuration') return 'Invalid MONGO_URI. Check the MongoDB URI format and URL-encode special characters in credentials.';
   const causes = [error, ...Array.from(error.reason?.servers?.values() || [], server => server.error)].filter(Boolean);
   const codes = causes.flatMap(e => [e.code, e.cause?.code]);
-  if (codes.includes(18) || causes.some(e => /auth(entication)? failed/i.test(e.message))) {
+  if (codes.includes(18) || causes.some(e => /auth(entication)? failed|bad auth/i.test(e.message))) {
     return 'Authentication failed. Check the Atlas database user, password and authSource.';
   }
-  if (codes.includes(13)) return 'Access denied. Specify the database in MONGO_URI and grant the database user read access to it.';
+  if (codes.includes(8000) && stage === 'database selection') {
+    return 'Atlas rejected database discovery (8000). From backend run node review-data.js --db DATABASE_NAME using the name from Atlas Data Explorer.';
+  }
+  if (codes.includes(13) || causes.some(e => /not authorized|unauthorized/i.test(e.message))) return 'Access denied. Specify the database in MONGO_URI and grant the database user read access to it.';
   if (causes.some(e => /querySrv|queryTxt|getaddrinfo/.test(e.syscall)) || codes.some(c => ['ENOTFOUND', 'EAI_AGAIN'].includes(c))) {
     return 'DNS lookup failed. Check the cluster hostname and DNS service.';
   }
@@ -102,9 +111,15 @@ if (require.main === module) {
       stage = 'connection';
       await client.connect();
       stage = 'database selection';
-      const db = await selectDatabase(client, uri);
+      const index = process.argv.indexOf('--db');
+      const db = await selectDatabase(client, uri, index === -1 ? undefined : process.argv[index + 1] || '');
       stage = 'record review';
-      await review(db, row => console.log(JSON.stringify(row)), process.argv.includes('--show-names'));
+      let scanned = 0;
+      await review(db, row => {
+        scanned += row.scanned || 0;
+        console.log(JSON.stringify(row));
+      }, process.argv.includes('--show-names'));
+      if (!scanned) console.warn('No registrations found. Check the database name and collection names in Atlas Data Explorer.');
     } finally {
       await client.close();
     }

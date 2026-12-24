@@ -29,6 +29,8 @@ Set `MONGO_URI` privately in the environment or in the ignored `backend/.env` fi
 npm --prefix backend run review:data
 ```
 
+If Atlas blocks database discovery, run `node review-data.js --db DATABASE_NAME` from inside `backend`, replacing `DATABASE_NAME` with the exact database containing `users` and `beneficiaries`. This skips database and collection listing.
+
 The command scans households and user accounts. It lists IDs, dates and reasons for review, followed by counts. To inspect flagged names on a trusted local screen, append `-- --show-names`. Keep the output private. Missing optional contact, GPS, national ID or biometric data alone does not flag a registration. The checks recognize a limited set of placeholder names and invalid or missing fields. Review individual matches with the original registrant before acting.
 
 The command makes no changes. For a confirmed unwanted household, the administrator API supports `DELETE /api/beneficiaries/:id`. This archives the household, records an audit entry and preserves history. Resolve open reservations and shipments first. Archiving retains personal data and the registered national ID. It does not erase the record or make the ID available for reuse.
