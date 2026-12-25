@@ -1,0 +1,9 @@
+const endpoint = require('../../shared/middleware/endpoint');
+const service = require('./auth.service');
+exports.signup = endpoint(service.signup, 201, 'Error creating user');
+exports.login = endpoint(service.login, 200, 'Error logging in');
+exports.getMe = endpoint(service.getMe, 200, 'Error fetching user profile');
+exports.updateProfile = endpoint(service.updateProfile, 200, 'Error updating profile');
+exports.changePassword = endpoint(service.changePassword, 200, 'Error changing password');
+exports.getAllUsers = endpoint(service.getAllUsers, 200, 'Error fetching users');
+exports.toggleUserActive = endpoint(service.toggleUserActive, 200, 'Error toggling user status');

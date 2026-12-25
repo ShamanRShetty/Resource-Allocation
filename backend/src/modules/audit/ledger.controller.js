@@ -1,0 +1,10 @@
+const endpoint = require('../../shared/middleware/endpoint');
+const service = require('./ledger.service');
+exports.getAll = endpoint(service.getAll, 200, 'Error fetching ledger entries');
+exports.getById = endpoint(service.getById, 200, 'Error fetching ledger entry');
+exports.verifyChain = endpoint(service.verifyChain, 200, 'Error verifying blockchain');
+exports.verifyBlock = endpoint(service.verifyBlock, 200, 'Error verifying block');
+exports.search = endpoint(service.search, 200, 'Error searching ledger');
+exports.getByType = endpoint(service.getByType, 200, 'Error fetching entries by type');
+exports.getStats = endpoint(service.getStats, 200, 'Error fetching ledger statistics');
+exports.initializeLedger = endpoint(service.initializeLedger, 200, 'Error initializing ledger');

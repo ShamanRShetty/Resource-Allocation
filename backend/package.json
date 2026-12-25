@@ -4,12 +4,13 @@
   "description": "Backend API for ResilienceHub disaster relief management system",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "test": "node --test test/relief.test.js",
-    "dev": "nodemon server.js",
+    "start": "node src/server/index.js",
+    "test": "node --test test/*.test.js",
+    "dev": "nodemon --ext js,cts src/server/index.js",
     "reset:data": "node reset-and-seed.js",
     "review:data": "node review-data.js",
-    "seed": "node seed.js"
+    "seed": "node seed.js",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [
     "disaster",
@@ -35,12 +36,16 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.20.1",
     "multer": "^1.4.5-lts.1",
+    "node-cron": "^4.6.2",
     "redis": "^4.6.11",
     "sharp": "^0.34.5",
-    "socket.io": "^4.8.1"
+    "socket.io": "^4.8.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
     "nodemon": "^3.1.11",
-    "playwright-core": "^1.56.1"
+    "playwright-core": "^1.56.1",
+    "typescript": "~5.9"
   }
 }

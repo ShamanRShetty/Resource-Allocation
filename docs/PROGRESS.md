@@ -1,5 +1,34 @@
 # ResilienceHub progress
 
+## Phase 1 · backend modularization complete
+
+Branch `resiliencehub-local-testing`, starting from bb0cd90. This phase followed the requested modular monolith scope. The Phase 0 audit below is historical. Read the [current architecture](CURRENT_ARCHITECTURE.md), [API reference](API_REFERENCE.md) and [remaining roadmap](IMPLEMENTATION_ROADMAP.md) before starting the next phase.
+
+### Shipped
+
+- Migrated all mounted operations into the app and ten feature directories. Auth, households, inventory, allocation, distribution, logistics, donations, recovery, sync and audit share one process and database. Legacy import paths remain available. No stored schema, index, collection name, UI or user data migration.
+- Kept controllers focused on HTTP. Sync now calls registration, distribution and recovery services directly. The seed utility also calls the services. The sync repository scopes existing ID lookups by actor. Distribution delegates stock issue and reversal while retaining the original transaction boundary and ledger writes.
+- Split app construction from startup. Centralized safe errors, JSON request logs and X-Request-Id propagation. Added GET /api/ready alongside GET /api/health. Added Zod validation on selected service boundaries and typed startup validation in config/environment.cts.
+- Updated the two browser suites to match current Home, DonorPortal and Register wording. No workflow assertions were skipped. Added backend/test/modules.test.js with isolated integration and contract checks.
+
+### Verification
+
+Node 24 and local Docker MongoDB replica set. All automated database operations used disposable, uniquely named databases. No standalone reset, seed or user-data review command was run.
+
+| Check | Result |
+|---|---|
+| npm test | Passed 8/8 before migration and 16/16 after, including nested tests. Covers disabled accounts, malformed credentials and captures, role checks, partial replay, ownership, loss retries, audit rollback, inventory and legacy adapters. |
+| npm --prefix backend run typecheck | Passed. TypeScript currently covers configuration. JavaScript remains executable directly. |
+| npm run test:browser | Passed, including the Vite production build, offline registration, replay, donation, recovery, aid and remaining stock. Existing chunk-size and browser data warnings remain. |
+| npm --prefix frontend run lint | Passed. No repository backend lint script. A separate static check of backend/src JavaScript found no unresolved variables, unreachable code, empty blocks or unused locals. |
+| node frontend/test/workflows.cjs and node frontend/test/tracking.cjs | Both passed against the local Vite dev server. |
+| Express route inventory | All 76 prior method/path pairs retained, with readiness as the only addition. All 77 matched the API table. This checks registration, not every response variant. |
+| Server smoke test | The new startup entry connected to an isolated replica-set database. Health and readiness returned 200 with generated request IDs. Disconnected readiness returned 503 in the automated suite. |
+
+### Remaining work
+
+Incremental TypeScript and Zod coverage, CI and further separation of cross-feature model access remain open. Scheduled refresh remains opt-in to avoid introducing background writes. The old unmounted tracking controller and unused assets still need a separate consumer audit. Offline conflict resolution, incident permissions, retention and accessibility remain future work. Model loading and invalid capture handling were checked. Real biometric accuracy, live routing, production readiness and field-device behavior require separate verification. Roll back the code as a unit to the preceding application version if necessary. No down migration is required.
+
 ## Phase 0 · repository audit complete
 
 Branch `resiliencehub-local-testing`. Source baseline `f9f6c0c`. The local checkout initially pointed to 8cbf3c2 and was fast-forwarded to the existing GitHub frontend update. The only new tracked work in this phase is documentation. No application, schema, dependency manifest or test changes. No user database was inspected, seeded or reset.

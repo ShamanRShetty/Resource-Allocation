@@ -1,6 +1,6 @@
 # Proposed architecture
 
-Keep one Express deployment, one transaction-capable MongoDB cluster and one React application. Introduce feature boundaries incrementally, starting with one tested operation. Preserve existing URLs, CommonJS server modules and collection names during extraction. This document describes planned behavior only.
+Keep one Express deployment, one transaction-capable MongoDB cluster and one React application. Introduce feature boundaries incrementally, starting with one tested operation. Preserve existing URLs, CommonJS server modules and collection names during extraction. Phase 1 implemented the server and app split, ten backend feature directories, shared middleware, typed startup configuration and service-based replay. See [current architecture](CURRENT_ARCHITECTURE.md) for shipped behavior. The remaining boundaries, frontend organization, schema extensions and rollout safeguards below are targets. In particular, direct cross-feature model access remains in several services. No outbox, incident scope or new sync protocol has shipped.
 
 ## Module boundaries
 

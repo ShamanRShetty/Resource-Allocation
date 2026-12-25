@@ -1,0 +1,13 @@
+const endpoint = require('../../shared/middleware/endpoint');
+const service = require('./beneficiary.service');
+exports.register = endpoint(service.register, 201);
+exports.getAll = endpoint(service.getAll, 200, 'Error fetching beneficiaries');
+exports.getById = endpoint(service.getById, 200, 'Error fetching beneficiary');
+exports.update = endpoint(service.update, 200);
+exports.verify = endpoint(service.verify, 200, 'Error verifying beneficiary');
+exports.deleteBeneficiary = endpoint(service.deleteBeneficiary, 200);
+exports.getStats = endpoint(service.getStats, 200, 'Error fetching statistics');
+exports.searchNearby = endpoint(service.searchNearby, 200, 'Error searching nearby beneficiaries');
+exports.getEligibleForAid = endpoint(service.getEligibleForAid, 200, 'Error fetching eligible beneficiaries');
+exports.getReviews = endpoint(service.getReviews, 200, 'Error fetching duplicate reviews');
+exports.resolveReview = endpoint(service.resolveReview, 200);

@@ -1,6 +1,6 @@
 # ResilienceHub repository audit
 
-Baseline commit f9f6c0c on resiliencehub-local-testing. This is a source review plus [baseline checks](PROGRESS.md), without inspection of deployed infrastructure or user records. See [76 HTTP operations](API_REFERENCE.md), [nine database models](DATABASE_SCHEMA.md) and [prioritized debt](IMPLEMENTATION_ROADMAP.md).
+Phase 1 on resiliencehub-local-testing, following the Phase 0 audit of f9f6c0c. This is a source review plus [baseline checks](PROGRESS.md), without inspection of deployed infrastructure or user records. See [77 HTTP operations](API_REFERENCE.md), [nine database models](DATABASE_SCHEMA.md) and [prioritized debt](IMPLEMENTATION_ROADMAP.md).
 
 ## Runtime and ownership
 
@@ -8,9 +8,31 @@ Three npm manifests and lockfiles cover root orchestration, frontend and backend
 
 React mounts through frontend/src/main.jsx. App.jsx owns authentication context, online state, sync timer, Navbar, OfflineBanner, browser routes and role redirects. Pages call Axios through utils/api.js and also perform their own mapping, validation and component state updates. Tailwind, index.css and page-level utility classes share presentation. Recharts and MapLibre provide charts and maps. Imports eagerly pull substantial page code into startup.
 
-backend/server.js exports an Express app for tests and connects before listening when run directly. CORS permits a configured origin. JSON and form parsers accept up to 50 MB. Request logging, 11 routers, stats, health, 404 and error handlers share one process. Nine controllers cover auth, beneficiary, aid, donation, donor, ledger, logistics, sync and tracking files. Trace actual wiring before editing. Tracking handlers live in routes/tracking.js. Recovery and priority also implement behavior in routers, as does resource CRUD. Sync imports two controllers and the recovery route. This couples transport objects to domain writes.
+### Backend after Phase 1
 
-Mongoose methods own eligibility, scoring, stock counters, tracker transitions and chain verification. utils/relief.js provides coordinate validation, endpoint error mapping and transaction propagation with async local storage. Nested work can reuse a session. Concurrent ledger number conflicts get bounded retries. Multi-document writes require a replica set. Direct stock administration takes separate paths from donation and allocation transactions.
+One Node.js 24 process serves Express 4 and one Mongoose connection. The structure below is relative to backend/src. Start with npm --prefix backend start or use npm --prefix backend run dev for nodemon. The root backend/server.js remains a compatibility entry point for direct execution, the browser walkthrough and the demo.
+
+- server/index.js loads dotenv, validates configuration through config/environment.cts, connects MongoDB and binds the listener. Missing or malformed settings stop startup with field names only. Node strips TypeScript types at runtime. npm --prefix backend run typecheck checks the TypeScript portion. Most code remains CommonJS JavaScript.
+- app/index.js exposes createApp() without binding a port or connecting to a database. Tests and the demo supply their own connections. It installs request IDs, CORS, 50 MB body parsers, feature routers, stats and operational probes, then a 404 and the shared Express error handler.
+- A route applies authentication and role guards. A controller binds a service to shared/middleware/endpoint.js, which passes body, query, params and authenticated user as plain input and translates the result to the existing HTTP status. Exceptions go to shared/errors. Sync calls the same services without an Express request or response.
+- Feature validators use Zod and shared/validation for selected commands and queries. Unknown optional fields survive for compatibility. Domain checks, model validators and eligibility rules remain in force. Validation coverage is incremental.
+- shared/database/relief.js retains transactionAsyncLocalStorage, nested transaction reuse and bounded retries for concurrent ledger block numbers. Database writes still need a replica set. No collection, index or schema migration was introduced. Legacy model paths resolve to the same Mongoose constructors.
+- shared/utilities/logger.js emits JSON request summaries with the request ID, method, route template, duration and status. Request bodies, query strings, authorization headers and raw exceptions are excluded. Face model assets stay at backend/models/face-api-models. workers/cronScheduler.js remains opt-in.
+
+| Feature directory | HTTP surface under /api | Ownership |
+|---|---|---|
+| auth | auth | User, credential lookup, profiles, staff provisioning and activation |
+| households | beneficiaries | Beneficiary registration, duplicate detection, verification, review and archive |
+| inventory | logistics/inventory and logistics/resources | Resource, stock intake, issue and reversal within distribution transactions |
+| allocation | logistics/match, logistics/allocate and priority | Matching, reservations, release, score refresh, summaries and map queries |
+| distribution | aid | AidLog, verification, handover, linked dispatch completion and cancellation |
+| logistics | logistics/route and tracking | Routing, DeliveryTracking, public projections and transitions |
+| donations | donations and donor | Donor-attributed intake, impact and verification |
+| recovery | recovery | Loss, RecoveryProgram, incident reports, matching and progress |
+| sync | sync | Owner-scoped receipt queries, replay and legacy SyncQueue compatibility |
+| audit | ledger | Ledger, chain and block verification, search and initialization |
+
+The logistics router applies staff guards before mounting inventory and allocation subrouters. Preserve that order. Legacy route, controller, middleware and utility exports remain for existing imports. The historical unmounted trackingController is outside the active request path. New work should import feature services directly. Some services still query other features' models and use input envelopes shaped like HTTP requests. Further extraction should follow tests for each workflow.
 
 ## Page and feature inventory
 
@@ -39,28 +61,28 @@ Unknown URLs redirect home. The UI is a navigation aid. Server middleware enforc
 1. In production, public/sw.js preloads the shell and hashed assets. It excludes API requests. First load and login require connectivity. Maps and remote services can still fail offline.
 2. utils/fieldCache.js retains reduced household and stock lookups per account in localStorage for 24 hours. The documented distribution lookup limit is 500 of each. Open workflows online first. Expiry is checked on read. Names and reservations remain sensitive.
 3. utils/indexedDB.js uses ResilienceHubDB version 3, offlineQueue, a device ID, account ownership and operation IDs. Registration, manual aid and loss reports can remain on device. Newly queued households need server IDs before dependent selection. Older ownerless rows require reconciliation.
-4. App retries online for signed-in staff on activation and each minute. SyncButton also triggers replay. The client sends one record at a time. syncController checks actor and offlineId, then calls the live write handlers. Acknowledged IDs are removed. Keep failures for review. Device persistence is unencrypted at the application layer.
+4. App retries online for signed-in staff on activation and each minute. SyncButton also triggers replay. The client sends one record at a time. sync.service.js uses sync.repository.js to check actor and offlineId, then calls the registration, distribution or recovery service. Acknowledged IDs are removed. Keep failures for review. Device persistence is unencrypted at the application layer.
 5. A second device can issue against stale availability. Server eligibility and stock checks remain authoritative. A duplicate acknowledgement identifies a prior write, without comparing full payloads. The collection-wide unique offlineId and owner-specific check differ in scope. No durable supervisor conflict inbox exists.
 
 ## Identity, scoring and allocation
 
-beneficiaryController rejects repeated national IDs and exact name/phone matches. utils/dedupe.js considers offline IDs, district name similarity and proximity. Errors can return no candidate. Registration optionally loads face-api.js and canvas weights from models/face-api-models, extracts 128 values and compares Euclidean distance against stored nonduplicate templates in application memory. Invalid supplied captures fail. The normal Beneficiary JSON transform removes biometric fields and reports enrollment. Review other projections separately.
+beneficiary.service.js rejects repeated national IDs and exact name/phone matches. households/dedupe.js considers offline IDs, district name similarity and proximity. Errors can return no candidate. Registration optionally loads face-api.js and canvas weights from models/face-api-models, extracts 128 values and compares Euclidean distance against stored nonduplicate templates in application memory. Invalid supplied captures fail. The normal Beneficiary JSON transform removes biometric fields and reports enrollment. Review other projections separately.
 
 Strong distance below 0.45 triggers pending review. A weaker match below 0.58 can produce possible if no earlier flag. Thresholds are configurable. Pending and duplicate block normal handover. Possible is advisory. Managers clear or confirm with a note. Review is not an automatic merge. Face-enrolled households require verification or a manager override with at least ten characters of justification. Other manual handovers require a reason. No field accuracy, liveness or bias conclusion follows from these checks.
 
 Beneficiary.calculateVulnerabilityScore sums capped components, rounds and caps at 100. Medical severity contributes up to 50, family size, dependents and age 25, damage 40, isolation and access 25, elapsed aid time 30 and critical/high needs 90. No prior aid contributes 25. Elapsed 7/14/21/30 days contributes 10/20/25/30. Low scores below 30 receive a 72-hour estimate, medium 30–59 gets 48, high 60–79 gets 24 and critical 80+ gets 6. These are policy targets. Multiple combinations saturate at 100.
 
-Registration and loss reporting recalculate scores. priority.js uses vulnerabilityService for summaries and updates. jobs/cronScheduler.js is not started by server.js, so elapsed time alone may leave rankings stale. Eligibility separately enforces active status and a seven-day interval across categories. Coordinators must validate this rule before field use.
+Registration and loss reporting recalculate scores. priority.service.js uses vulnerabilityService for summaries and updates. workers/cronScheduler.js is not started by server.js, so elapsed time alone may leave rankings stale. Eligibility separately enforces active status and a seven-day interval across categories. Coordinators must validate this rule before field use.
 
-logisticsController sorts by score then registration date, filters eligibility and review flags, aggregates need quantities and looks up usable stock per type. A manager selects households and equal quantities. Allocation validates need type, availability and existing holds and writes reservations and a ledger event. The system does not optimize across warehouses, vehicles or incidents.
+allocation.service.js sorts by score then registration date, filters eligibility and review flags, aggregates need quantities and looks up usable stock per type. A manager selects households and equal quantities. Allocation validates need type, availability and existing holds and writes reservations and a ledger event. The system does not optimize across warehouses, vehicles or incidents.
 
 ## Inventory through recovery
 
 - Donations create donor-linked Resource records and ledger events. Donor reporting follows completed AidLog lines by resource. Supply-chain queries loop across resources. Measure database round trips at volume.
 - Dispatch creates PACKED tracking. Updates advance to IN_TRANSIT then OUT_FOR_DELIVERY or stop as FAILED or CANCELLED. Public tracking rounds positions to two decimals and strips history details. Treat links and cargo as sensitive. Logistics uses browser OSRM Trip while the server route can fall back from Mapbox to sequential estimates. Neither confirms road safety.
-- aidController resolves stock lines from the database, consumes stock, releases remaining reservations for that recipient, and optionally completes a matching out-for-delivery shipment. The transaction links household, issue and audit changes. A partial handover can release other holds. Verify this policy with operators. Admin cancellation requires a reason and stock reconciliation.
+- aid.service.js resolves stock lines from the database, consumes stock, releases remaining reservations for that recipient, and optionally completes a matching out-for-delivery shipment. The transaction links household, issue and audit changes. A partial handover can release other holds. Verify this policy with operators. Admin cancellation requires a reason and stock reconciliation.
 - Recovery creates Loss and embeds a household loss summary in one transaction, recalculates score and appends a ledger event. Matching compares requested services and district. Program text and recovery progress are recorded manually. Reconcile duplicated loss representations before changing scoring.
-- Ledger.js stores sequential hashes, prior links and data hashes. Verification checks consistency within MongoDB. Independent anchoring, physical receipt evidence and coverage of every administrative mutation remain separate concerns.
+- Ledger.model.js stores sequential hashes, prior links and data hashes. Verification checks consistency within MongoDB. Independent anchoring, physical receipt evidence and coverage of every administrative mutation remain separate concerns.
 
 ## UI, accessibility and maintenance
 
@@ -70,12 +92,12 @@ The routed donor form is inline. src/DonationForm.jsx appears unreferenced and c
 
 ## Deployment and configuration
 
-Use separate installs for root, backend and frontend. Vite dev proxies /api from 5173 to 5000. Production requires static frontend/dist hosting with SPA fallback, HTTPS for camera and service worker, an API proxy or configured origin, native canvas support, model assets and transaction-capable MongoDB. Build emits source maps. Decide their publication policy. GET health checks process liveness. Add database readiness and restore drills. No root application CI pipeline or production deployment manifest was found.
+Use separate installs for root, backend and frontend. Vite dev proxies /api from 5173 to 5000. Production requires static frontend/dist hosting with SPA fallback, HTTPS for camera and service worker, an API proxy or configured origin, native canvas support, model assets and transaction-capable MongoDB. Build emits source maps. Decide their publication policy. GET health checks process liveness. GET ready checks database writability and topology. Restore drills remain outstanding. No root application CI pipeline or production deployment manifest was found.
 
 | Scope | Configuration read by code |
 |---|---|
 | Server | MONGO_URI and JWT_SECRET are essential. JWT_EXPIRE, PORT, NODE_ENV and FRONTEND_URL control session and runtime behavior. |
-| Optional integrations | MAPBOX_API_KEY, FACE_MATCH_STRONG, FACE_MATCH_WEAK and LOG_LEVEL appear in server code or helpers. Verify active consumers before rollout. |
+| Optional integrations | MAPBOX_API_KEY is optional. FACE_MATCH_STRONG and FACE_MATCH_WEAK default to 0.45 and 0.58. Strong must be positive and lower than weak. |
 | Browser | VITE_API_URL defaults to /api. VITE_DEMO, VITE_MAP_STYLE, VITE_MAPTILER_KEY and VITE_OSRM_URL are build-time public settings. Restrict any browser provider key. |
 | Test harness | CHROMIUM_PATH selects the browser. FRONTEND_URL also selects the mock test target. |
 

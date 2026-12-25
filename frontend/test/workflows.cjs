@@ -22,7 +22,7 @@ const assert = require('node:assert/strict');
       return route.fulfill({ status: 503, json: { message: 'Service unavailable' } });
     });
     await page.goto('/');
-    await page.getByText('Statistics are currently unavailable.').waitFor();
+    await page.getByText('Statistics are currently unavailable').waitFor();
     await page.goto('/login');
     await page.fill('#email', 'test@example.org');
     await page.fill('#password', 'incorrect-password');
@@ -42,10 +42,10 @@ const assert = require('node:assert/strict');
       json: { stats: {}, recentAidDistributions: [] }
     }));
     await page.getByRole('button', { name: 'Refresh' }).click();
-    const hash = page.getByPlaceholder('Paste transaction hash here...');
+    const hash = page.getByPlaceholder('Transaction hash');
     await hash.fill(' record ');
     await hash.press('Enter');
-    const verified = page.getByText(/Verified on Blockchain/);
+    const verified = page.getByText(/Verified on ledger/);
     await verified.waitFor();
     await hash.fill('another record');
     assert.equal(await verified.count(), 0, 'Old verification must clear when the input changes');
@@ -64,7 +64,7 @@ const assert = require('node:assert/strict');
     await page.goto('/register');
     await page.getByRole('button', { name: 'Start Camera' }).click();
     await page.getByRole('button', { name: 'Capture Photo' }).click();
-    await page.getByText('Photo captured successfully!').waitFor();
+    await page.getByText('Photo captured').waitFor();
     await signIn('admin');
     for (const [path, warning, misleading] of [
       ['/logistics', /Logistics data unavailable/, /No eligible requests/],

@@ -1,6 +1,6 @@
-# MongoDB schema at f9f6c0c
+# MongoDB schema after Phase 1
 
-This inventory comes from the nine Mongoose schemas in backend/models, without querying user data. Paths omit implicit IDs and version keys. Constraints show required flags, string enums and direct references. Consult model validators and middleware for defaults, ranges and derived values. Index declarations do not establish which indexes exist in a deployed database. References require application-level integrity checks.
+This inventory comes from the nine Mongoose schemas now owned by backend/src/modules/*/*.model.js, without querying user data. The original backend/models imports re-export the same constructors. Phase 1 retained the collection names, paths, validation constraints and indexes documented at f9f6c0c. Paths omit implicit IDs and version keys. Constraints show required flags, string enums and direct references. Consult model validators and middleware for defaults, ranges and derived values. Index declarations do not establish which indexes exist in a deployed database. References require application-level integrity checks.
 
 ## How records fit together
 

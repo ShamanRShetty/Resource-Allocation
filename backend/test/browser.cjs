@@ -68,7 +68,7 @@ const dbName = 'relief_ui_' + crypto.randomUUID();
     await page.fill('input[name=unit]', 'bottles');
     await page.fill('input[name=unitValue]', '2');
     await page.getByRole('button', { name: 'Record donation' }).click();
-    await page.getByText('Donation recorded in inventory.').waitFor();
+    await page.getByText('Donation recorded in inventory').waitFor();
     await page.goto(base + '/recovery');
     await page.locator('select[name=beneficiaryId] option').nth(1).waitFor({ state: 'attached' });
     await page.selectOption('select[name=beneficiaryId]', { index: 1 });

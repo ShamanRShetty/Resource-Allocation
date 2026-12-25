@@ -4,8 +4,8 @@
  */
 
 const mongoose = require('mongoose');
-const { distributeRecord } = require('./controllers/aidController');
-const { report } = require('./routes/recovery');
+const { distribute: distributeRecord } = require('./src/modules/distribution/aid.service');
+const { report } = require('./src/modules/recovery/recovery.service');
 
 // Import models
 const User = require('./models/User');

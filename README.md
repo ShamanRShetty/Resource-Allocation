@@ -128,21 +128,23 @@ Four problems recur during disaster response.
 - Multer — file/image uploads
 - Node `crypto` — hash chain generation for the ledger
 
+Run `npm --prefix backend run typecheck` for the typed configuration. The backend uses Node 24 native type stripping. Check `/api/health` for process liveness and `/api/ready` for writable MongoDB topology. See [architecture](docs/CURRENT_ARCHITECTURE.md) and the [API reference](docs/API_REFERENCE.md).
+
 ## Project Structure
 
 ```
 Resource-Allocation/
 ├── backend/
-│   ├── config/            # DB connection
-│   ├── controllers/       # aid, auth, beneficiary, donor, ledger, logistics, sync
-│   ├── middleware/        # auth (JWT), roleCheck
-│   ├── models/            # Beneficiary, AidLog, Ledger, Loss, Resource, SyncQueue, User, DeliveryTracking
+│   ├── src/
+│   │   ├── app/           # Express factory and operational probes
+│   │   ├── server/        # configuration, database and listener startup
+│   │   ├── config/        # TypeScript environment validation
+│   │   ├── modules/       # ten feature modules, including models and services
+│   │   ├── shared/        # middleware, errors, database, validation and utilities
+│   │   └── workers/       # opt-in score scheduler
 │   ├── models/face-api-models/  # pretrained face recognition model weights
-│   ├── routes/            # REST endpoints per resource
-│   ├── services/          # vulnerabilityService (priority scoring)
-│   ├── utils/             # biometric matching, hash chain, dedupe, logging
-│   ├── jobs/               # cron-based background sync scheduler
-│   └── server.js
+│   ├── test/              # API regressions and Chromium walkthrough
+│   └── server.js          # compatibility entry point
 └── frontend/
     ├── src/
     │   ├── pages/          # Home, Login, Register, Dashboard, FieldWorker,

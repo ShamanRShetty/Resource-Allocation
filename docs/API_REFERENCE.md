@@ -1,10 +1,11 @@
 # Current HTTP API
 
-Express mounts these paths under `/api` in backend/server.js. Send JSON and `Authorization: Bearer <token>` for protected calls. Staff means field_worker, ngo or admin. Managers means ngo or admin. Donors includes admin. Signed in means any active account at the router. Controllers may restrict record ownership further. Public calls need no token. Access below intersects router and endpoint guards.
+Express mounts these paths under `/api` in backend/src/app/index.js. Send JSON and `Authorization: Bearer <token>` for protected calls. Staff means field_worker, ngo or admin. Managers means ngo or admin. Donors includes admin. Signed in means any active account at the router. Services may restrict record ownership further. Public calls need no token. Access below intersects router and endpoint guards.
 
 | Method | Relative path | Access | Handler or purpose |
 |---|---|---|---|
 | GET | /health | Public | Process health and timestamp |
+| GET | /ready | Public | Writable replica-set primary or router, otherwise 503 |
 | GET | /stats | Public | Households, completed aid, active field workers and served districts |
 | POST | /aid/distribute | Staff | distribute |
 | POST | /aid/verify-biometric | Staff | verifyBiometric |
@@ -54,17 +55,17 @@ Express mounts these paths under `/api` in backend/server.js. Send JSON and `Aut
 | POST | /logistics/route | Staff | generateRoute |
 | GET | /logistics/inventory | Staff | getInventory |
 | POST | /logistics/allocate | Managers | allocateResources |
-| POST | /logistics/resources | Managers | Inline in logistics.js |
-| GET | /logistics/resources | Staff | Inline in logistics.js |
-| GET | /logistics/resources/:id | Staff | Inline in logistics.js |
-| PUT | /logistics/resources/:id | Managers | Inline in logistics.js |
-| POST | /logistics/resources/:id/add-stock | Managers | Inline in logistics.js |
-| GET | /priority/dashboard | Staff | Inline in priority.js |
-| GET | /priority/by-level/:level | Staff | Inline in priority.js |
-| POST | /priority/update/:id | Staff | Inline in priority.js |
-| POST | /priority/update-all | Admin | Inline in priority.js |
-| GET | /priority/map-data | Staff | Inline in priority.js |
-| GET | /priority/stats | Staff | Inline in priority.js |
+| POST | /logistics/resources | Managers | createResource |
+| GET | /logistics/resources | Staff | listResources |
+| GET | /logistics/resources/:id | Staff | getResource |
+| PUT | /logistics/resources/:id | Managers | updateResource |
+| POST | /logistics/resources/:id/add-stock | Managers | addStock |
+| GET | /priority/dashboard | Staff | dashboard |
+| GET | /priority/by-level/:level | Staff | byLevel |
+| POST | /priority/update/:id | Staff | update |
+| POST | /priority/update-all | Admin | updateAll |
+| GET | /priority/map-data | Staff | mapData |
+| GET | /priority/stats | Staff | stats |
 | POST | /recovery | Staff | Report loss |
 | POST | /recovery/programs | Managers | Create program |
 | GET | /recovery | Staff | List cases with program matches |
@@ -74,16 +75,29 @@ Express mounts these paths under `/api` in backend/server.js. Send JSON and `Aut
 | POST | /sync/process | Admin | processQueue |
 | GET | /sync/pending | Admin | getPending |
 | POST | /sync/retry-failed | Admin | retryFailed |
-| POST | /tracking/create | Managers | Inline in tracking.js |
-| GET | /tracking/:trackingId | Public | Inline in tracking.js |
-| PUT | /tracking/:trackingId/status | Managers | Inline in tracking.js |
+| POST | /tracking/create | Managers | create |
+| GET | /tracking/:trackingId | Public | lookup |
+| PUT | /tracking/:trackingId/status | Managers | updateStatus |
 | POST | /tracking/:trackingId/complete | Managers | Always 409 |
-| GET | /tracking/driver/:driverId/active | Managers | Inline in tracking.js |
-| GET | /tracking/status/:status | Managers | Inline in tracking.js |
+| GET | /tracking/driver/:driverId/active | Managers | activeForDriver |
+| GET | /tracking/status/:status | Managers | byStatus |
 
 ## Request and response notes
 
-Use the table for route names and [schema inventory](DATABASE_SCHEMA.md) for value types and enums. These are current contracts and key fields, not exhaustive validation rules. Pagination and envelopes differ between handlers. Many writes return 201 and an entity, updates typically 200. Expect 400 for validation, 401 for missing or expired authentication, 403 for denied actions, 404 for missing records and 409 for conflicts. Some older handlers return 500 with error details. The shared write wrapper maps unavailable transaction support to 503. Check per-record results even on HTTP success.
+Use the table for route names and [schema inventory](DATABASE_SCHEMA.md) for value types and enums. These are current contracts and key fields, not exhaustive validation rules. Pagination and envelopes differ between handlers. Many writes return 201 and an entity, updates typically 200. Expect 400 for validation, 401 for missing or expired authentication, 403 for denied actions, 404 for missing records and 409 for conflicts. The shared error middleware keeps success and message and adds code and requestId. Selected validation failures include fields. Unexpected errors return a safe 500 message. Unsupported transactions return 503. Per-record sync errors remain inside the 200 results envelope.
+
+### Correlation and probes
+
+Responses include X-Request-Id. Clients may supply a 1–100 character ID containing letters, digits, underscores, dots and hyphens. Otherwise the server generates a UUID. Never put personal data into this header.
+
+- GET /api/health retains success, message and timestamp. It measures process liveness.
+- GET /api/ready checks the current connection and a MongoDB hello response. A writable replica-set primary or mongos returns HTTP 200 with success and ready true. Other outcomes return 503 with ready false. This probe does not test external providers, face accuracy or write permissions.
+
+Example error body
+
+```json
+{"success":false,"message":"Route not found","code":"NOT_FOUND","requestId":"example-42"}
+```
 
 ### Accounts and households
 
