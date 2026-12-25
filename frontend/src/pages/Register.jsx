@@ -379,7 +379,7 @@ const Register = () => {
       if (queued) await queueBeneficiary(payload);
       setSubmitMessage({ type: 'success', needsReview, text: queued
         ? 'Saved on this device. Pending server validation.'
-        : 'Beneficiary registered successfully!' });
+        : 'Beneficiary registered' });
       resetForm();
     } catch (err) {
       setSubmitMessage({ type: 'error', text: err.response?.data?.message || err.message });
@@ -414,75 +414,74 @@ const Register = () => {
     <div className="min-h-screen py-8 px-4">
       <div className="max-w-2xl mx-auto">
         {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-gray-800">
-            Beneficiary Registration
-          </h1>
-          <p className="text-gray-600 mt-2">
-            Register disaster-affected individuals for aid distribution
-          </p>
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight text-[var(--ink)]">
+              Beneficiary registration
+            </h1>
+            <p className="text-[var(--ink-muted)] mt-1">
+              Register disaster-affected individuals for aid distribution
+            </p>
+          </div>
           
           {/* Online/Offline Status */}
-<div className="flex items-center justify-center gap-4 mt-4">
-
-  {/* Online/Offline Badge */}
-  <div
-    className={`inline-flex items-center px-4 py-2 rounded-full text-sm font-medium ${
-      isOnline ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-    }`}
-  >
-    <span
-      className={`w-2 h-2 rounded-full mr-2 ${
-        isOnline ? 'bg-green-500' : 'bg-yellow-500'
-      }`}
-    ></span>
-    {isOnline ? 'Online' : 'Offline'}
-  </div>
-
-  <SyncButton />
-</div>
-
-
-
+          <div className="flex items-center gap-3">
+            <span
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium border ${
+                isOnline
+                  ? 'bg-[var(--mint-tint)] text-[var(--ink)] border-[var(--line-strong)]'
+                  : 'bg-amber-50 text-amber-900 border-amber-200'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  isOnline ? 'bg-[var(--sea)]' : 'bg-amber-600'
+                }`}
+              />
+              {isOnline ? 'Online' : 'Offline'}
+            </span>
+            <SyncButton />
+          </div>
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl p-8">
+        <form onSubmit={handleSubmit} className="bg-white border border-[var(--line)] rounded-2xl p-6 sm:p-8 shadow-sm">
           
           {/* Submit Message */}
           {submitMessage.needsReview && (
-            <div className="mb-6 p-4 rounded-lg bg-yellow-50 text-yellow-800 border border-yellow-300 flex items-start text-sm">
-              <div>
-                <strong>Possible duplicate. An NGO or admin will review. Aid is paused until then.</strong>
-              </div>
+            <div role="status" aria-live="polite" className="mb-6 p-4 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 text-sm">
+              Possible duplicate. An NGO or admin will review. Aid is paused until then.
             </div>
           )}
 
           {submitMessage.text && (
-            <div className={`mb-6 p-4 rounded-lg ${
+            <div
+              role={submitMessage.type === 'success' ? 'status' : 'alert'}
+              aria-live="polite"
+              className={`mb-6 p-4 rounded-lg text-sm border ${
               submitMessage.type === 'success' 
-                ? 'bg-green-100 text-green-800 border border-green-300'
-                : 'bg-red-100 text-red-800 border border-red-300'
+                ? 'bg-[var(--mint-tint)] text-[var(--ink)] border-[var(--line-strong)]'
+                : 'bg-red-50 text-red-900 border-red-200'
             }`}>
               {submitMessage.text}
             </div>
           )}
 
           {/* ==================== CAMERA SECTION (FIXED) ==================== */}
-          <div className="mb-8">
-            <label className="block text-lg font-semibold text-gray-700 mb-3">
-              Face Photo Capture
-            </label>
+          <fieldset className="mb-8">
+            <legend className="block text-base font-medium text-[var(--ink)] mb-3">
+              Face photo capture
+            </legend>
             
-            <div className="bg-gray-100 rounded-xl p-4">
+            <div className="bg-[var(--surface-muted)] border border-[var(--line)] rounded-xl p-4">
               {/* Camera Error Message */}
               {cameraError && (
-                <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-lg text-sm">
+                <div role="alert" className="mb-4 p-3 bg-red-50 text-red-900 border border-red-200 rounded-lg text-sm">
                   {cameraError}
                 </div>
               )}
 
-              {/* Video Preview - FIXED: Always render video element */}
+              {/* Video Preview */}
               <div className="relative mb-4">
                 {/* Live Video Feed */}
                 <video
@@ -490,7 +489,7 @@ const Register = () => {
                   autoPlay
                   playsInline
                   muted
-                  className={`w-full rounded-lg bg-black ${capturedImage ? 'hidden' : ''}`}
+                  className={`w-full rounded-lg bg-[#143b36] ${capturedImage ? 'hidden' : ''}`}
                   style={{ maxHeight: '400px', objectFit: 'cover' }}
                 />
                 
@@ -507,7 +506,7 @@ const Register = () => {
                 {/* Camera overlay guides */}
                 {cameraActive && !capturedImage && (
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div className="w-48 h-48 border-4 border-white border-dashed rounded-full opacity-50"></div>
+                    <div className="w-48 h-48 border-2 border-white border-dashed rounded-full opacity-60"></div>
                   </div>
                 )}
               </div>
@@ -516,15 +515,15 @@ const Register = () => {
               <canvas ref={canvasRef} className="hidden" />
 
               {/* Camera Control Buttons */}
-              <div className="flex gap-3 justify-center">
+              <div className="flex flex-wrap gap-3">
                 {!cameraActive && !capturedImage && (
                   <button
                     type="button"
                     onClick={startCamera}
                     disabled={openingCamera || submitting}
-                    className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2"
+                    className="btn-primary min-h-[44px] px-5"
                   >
-                    Start Camera
+                    Start camera
                   </button>
                 )}
 
@@ -533,14 +532,14 @@ const Register = () => {
                     <button
                       type="button"
                       onClick={capturePhoto}
-                      className="px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2"
+                      className="btn-primary min-h-[44px] px-5"
                     >
-                      Capture Photo
+                      Capture photo
                     </button>
                     <button
                       type="button"
                       onClick={stopCamera}
-                      className="px-6 py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
+                      className="btn-secondary min-h-[44px] px-5"
                     >
                       Cancel
                     </button>
@@ -551,209 +550,211 @@ const Register = () => {
                   <button
                     type="button"
                     onClick={retakePhoto}
-                    className="px-6 py-3 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 transition-colors flex items-center gap-2"
+                    className="btn-secondary min-h-[44px] px-5"
                   >
-                    Retake Photo
+                    Retake photo
                   </button>
                 )}
               </div>
 
               {capturedImage && (
-                <p className="text-center text-green-600 mt-3 font-medium">
-                  Photo captured successfully!
+                <p role="status" className="text-[var(--sea)] mt-3 text-sm font-medium">
+                  Photo captured
                 </p>
               )}
             </div>
-          </div>
+          </fieldset>
 
           {/* ==================== GPS LOCATION SECTION (FIXED) ==================== */}
-          <div className="mb-8">
-            <label className="block text-lg font-semibold text-gray-700 mb-3">
-              Location Details
-            </label>
+          <fieldset className="mb-8">
+            <legend className="block text-base font-medium text-[var(--ink)] mb-3">
+              Location details
+            </legend>
             
-            <div className="bg-gray-100 rounded-xl p-4">
+            <div className="bg-[var(--surface-muted)] border border-[var(--line)] rounded-xl p-4">
               {/* GPS Button */}
               <button
                 type="button"
                 onClick={getLocation}
                 disabled={gpsLoading || submitting}
-                className={`w-full py-3 rounded-lg font-medium transition-all flex items-center justify-center gap-2 ${
-                  gpsLoading
-                    ? 'bg-gray-400 cursor-not-allowed text-white'
-                    : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                }`}
+                className="btn-secondary w-full min-h-[44px] flex items-center justify-center gap-2 bg-white border border-[var(--line-strong)] hover:bg-[var(--mint-tint)]"
               >
                 {gpsLoading ? (
                   <>
-                    <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
+                    <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/>
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
                     </svg>
-                    <span>Getting Location...</span>
+                    <span>Detecting location</span>
                   </>
                 ) : (
-                  <>
-                    <span>Auto-Detect Location</span>
-                  </>
+                  <span>Auto-detect location</span>
                 )}
               </button>
 
               {/* GPS Error Message */}
               {gpsError && (
-                <div className="mt-3 p-3 bg-red-100 text-red-700 rounded-lg text-sm">
+                <div role="alert" className="mt-3 p-3 bg-red-50 text-red-900 border border-red-200 rounded-lg text-sm">
                   {gpsError}
                 </div>
               )}
 
               {/* Coordinates Display */}
               {formData.location.coordinates.lat != null && (
-                <div className="mt-3 p-3 bg-blue-50 rounded-lg text-sm">
-                  <span className="font-medium">Coordinates: </span>
-                  {formData.location.coordinates.lat.toFixed(6)}, 
-                  {formData.location.coordinates.lng.toFixed(6)}
+                <div className="mt-3 p-3 bg-white border border-[var(--line)] rounded-lg text-sm tabular-nums text-[var(--ink-subtle)]">
+                  <span className="font-medium text-[var(--ink)]">Coordinates: </span>
+                  {formData.location.coordinates.lat.toFixed(6)}, {formData.location.coordinates.lng.toFixed(6)}
                 </div>
               )}
 
-              {/* Location Fields - Now auto-populated */}
-              <div className="grid grid-cols-2 gap-4 mt-4">
+              {/* Location Fields */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-600 mb-1">
-                    Village/Town
+                  <label htmlFor="reg-village" className="block text-sm font-medium text-[var(--ink-subtle)] mb-1">
+                    Village or town
                   </label>
                   <input
+                    id="reg-village"
                     type="text"
                     name="location.village"
                     value={formData.location.village}
                     onChange={handleInputChange}
-                    placeholder="Auto-detected or enter manually"
-                    className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    placeholder="Auto-detected or manual"
+                    className="input"
                   />
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-medium text-gray-600 mb-1">
+                  <label htmlFor="reg-district" className="block text-sm font-medium text-[var(--ink-subtle)] mb-1">
                     District
                   </label>
                   <input
+                    id="reg-district"
                     type="text"
                     name="location.district"
                     value={formData.location.district}
                     onChange={handleInputChange}
-                    placeholder="Auto-detected or enter manually"
-                    className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    placeholder="Auto-detected or manual"
+                    className="input"
                   />
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-medium text-gray-600 mb-1">
-                    State/Province
+                  <label htmlFor="reg-state" className="block text-sm font-medium text-[var(--ink-subtle)] mb-1">
+                    State or province
                   </label>
                   <input
+                    id="reg-state"
                     type="text"
                     name="location.state"
                     value={formData.location.state}
                     onChange={handleInputChange}
-                    placeholder="Auto-detected or enter manually"
-                    className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    placeholder="Auto-detected or manual"
+                    className="input"
                   />
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-medium text-gray-600 mb-1">
-                    Region/Country
+                  <label htmlFor="reg-region" className="block text-sm font-medium text-[var(--ink-subtle)] mb-1">
+                    Region or country
                   </label>
                   <input
+                    id="reg-region"
                     type="text"
                     name="location.region"
                     value={formData.location.region}
                     onChange={handleInputChange}
-                    placeholder="Auto-detected or enter manually"
-                    className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    placeholder="Auto-detected or manual"
+                    className="input"
                   />
                 </div>
               </div>
             </div>
-          </div>
+          </fieldset>
 
           {/* ==================== PERSONAL INFORMATION ==================== */}
           <div className="mb-8">
-            <h3 className="text-lg font-semibold text-gray-700 mb-4">
-              Personal Information
+            <h3 className="text-base font-medium text-[var(--ink)] mb-4">
+              Personal information
             </h3>
             
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1">
-                  Full Name *
+                <label htmlFor="reg-name" className="block text-sm font-medium text-[var(--ink-subtle)] mb-1">
+                  Full name *
                 </label>
                 <input
+                  id="reg-name"
                   type="text"
                   name="name"
                   value={formData.name}
                   onChange={handleInputChange}
                   required
-                  placeholder="Enter full name"
-                  className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                  placeholder="Full name"
+                  className="input"
                 />
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1">
+                <label htmlFor="reg-phone" className="block text-sm font-medium text-[var(--ink-subtle)] mb-1">
                   Phone number (optional)
                 </label>
                 <input
+                  id="reg-phone"
                   type="tel"
                   name="phone"
                   value={formData.phone}
                   onChange={handleInputChange}
-                  placeholder="Enter phone number"
-                  className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                  placeholder="Phone number"
+                  className="input"
                 />
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1">
+                <label htmlFor="reg-age" className="block text-sm font-medium text-[var(--ink-subtle)] mb-1">
                   Age
                 </label>
                 <input
+                  id="reg-age"
                   type="number"
                   name="age"
                   value={formData.age}
                   onChange={handleInputChange}
                   min="0"
                   max="120"
-                  placeholder="Enter age"
-                  className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                  placeholder="Age"
+                  className="input tabular-nums"
                 />
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1">
+                <label htmlFor="reg-gender" className="block text-sm font-medium text-[var(--ink-subtle)] mb-1">
                   Gender
                 </label>
                 <select
+                  id="reg-gender"
                   name="gender"
                   value={formData.gender}
                   onChange={handleInputChange}
-                  className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                  className="input"
                 >
                   <option value="male">Male</option>
                   <option value="female">Female</option>
                   <option value="other">Other</option>
-                    <option value="prefer_not_to_say">Prefer not to say</option>
+                  <option value="prefer_not_to_say">Prefer not to say</option>
                 </select>
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1">
-                  ID Type
+                <label htmlFor="reg-id-type" className="block text-sm font-medium text-[var(--ink-subtle)] mb-1">
+                  ID type
                 </label>
                 <select
+                  id="reg-id-type"
                   name="idType"
                   value={formData.idType}
                   onChange={handleInputChange}
-                  className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                  className="input"
                 >
                   <option value="aadhaar">Aadhaar Card</option>
                   <option value="voter_id">Voter ID</option>
@@ -763,31 +764,33 @@ const Register = () => {
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1">
-                  ID Number
+                <label htmlFor="reg-id-number" className="block text-sm font-medium text-[var(--ink-subtle)] mb-1">
+                  ID number
                 </label>
                 <input
+                  id="reg-id-number"
                   type="text"
                   name="idNumber"
                   value={formData.idNumber}
                   onChange={handleInputChange}
-                  placeholder="Enter ID number"
-                  className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                  placeholder="ID number"
+                  className="input tabular-nums"
                 />
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1">
-                  Family Size
+                <label htmlFor="reg-family-size" className="block text-sm font-medium text-[var(--ink-subtle)] mb-1">
+                  Family size
                 </label>
                 <input
+                  id="reg-family-size"
                   type="number"
                   name="familySize"
                   value={formData.familySize}
                   onChange={handleInputChange}
                   min="1"
-                  placeholder="Number of family members"
-                  className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                  placeholder="Household members"
+                  className="input tabular-nums"
                 />
               </div>
             </div>
@@ -795,8 +798,8 @@ const Register = () => {
 
           {/* ==================== NEEDS SELECTION ==================== */}
           <div className="mb-8">
-            <h3 className="text-lg font-semibold text-gray-700 mb-4">
-              Immediate Needs
+            <h3 className="text-base font-medium text-[var(--ink)] mb-4">
+              Immediate needs
             </h3>
             
             <div className="flex flex-wrap gap-2">
@@ -806,13 +809,13 @@ const Register = () => {
                   type="button"
                   aria-pressed={formData.needs.includes(need)}
                   onClick={() => handleNeedsChange(need)}
-                  className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
+                  className={`min-h-[40px] px-4 py-2 rounded-lg text-sm font-medium border transition-colors ${
                     formData.needs.includes(need)
-                      ? 'bg-primary-600 text-white'
-                      : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                      ? 'bg-[var(--sea)] text-white border-[var(--sea)]'
+                      : 'bg-[var(--surface-muted)] text-[var(--ink)] border-[var(--line)] hover:bg-[var(--mint-tint)]'
                   }`}
                 >
-                  {formData.needs.includes(need) ? '✓ ' : ''}{need}
+                  {need}
                 </button>
               ))}
             </div>
@@ -822,22 +825,18 @@ const Register = () => {
           <button
             type="submit"
             disabled={submitting || gpsLoading || openingCamera}
-            className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${
-              submitting
-                ? 'bg-gray-400 cursor-not-allowed'
-                : 'bg-primary-600 hover:bg-primary-700 text-white shadow-lg hover:shadow-xl'
-            }`}
+            className="btn-primary w-full min-h-[48px] text-base font-medium"
           >
             {submitting ? (
               <span className="flex items-center justify-center gap-2">
-                <svg className="animate-spin h-6 w-6" viewBox="0 0 24 24">
+                <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/>
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
                 </svg>
-                Registering...
+                Registering
               </span>
             ) : (
-              `${isOnline ? 'Register Beneficiary' : 'Save Offline'}`
+              `${isOnline ? 'Register beneficiary' : 'Save offline'}`
             )}
           </button>
         </form>

@@ -133,7 +133,7 @@ function App() {
 
   return (
     <AuthContext.Provider value={authValue}>
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen">
         
         {!isOnline && <OfflineBanner />}
         {isAuthenticated && <Navbar />}

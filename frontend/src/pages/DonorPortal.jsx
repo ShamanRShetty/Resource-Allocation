@@ -86,21 +86,21 @@ const DonorPortal = () => {
     return `${hash.substring(0, 8)}...${hash.substring(hash.length - 8)}`;
   };
 
-  const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+  const COLORS = ['#096c60', '#143b36', '#4c635d', '#73a59a', '#b8efd7'];
 
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <RefreshCw className="w-8 h-8 animate-spin text-blue-600" />
+        <RefreshCw className="w-6 h-6 animate-spin text-[var(--sea)]" aria-hidden="true" />
       </div>
     );
   }
 
   const statCards = [
-    { title: 'Total Value', value: `$${stats?.stats?.totalValue?.toLocaleString() || 0}`, icon: DollarSign, color: 'bg-green-500' },
-    { title: 'Beneficiaries Helped', value: stats?.stats?.beneficiariesHelped || 0, icon: Users, color: 'bg-blue-500' },
-    { title: 'Resources Provided', value: stats?.stats?.resourcesProvided || 0, icon: Package, color: 'bg-purple-500' },
-    { title: 'Distribution Rate', value: stats?.stats?.distributionRate || '0%', icon: TrendingUp, color: 'bg-orange-500' }
+    { title: 'Total value', value: `$${stats?.stats?.totalValue?.toLocaleString() || 0}` },
+    { title: 'Beneficiaries helped', value: stats?.stats?.beneficiariesHelped?.toLocaleString() || 0 },
+    { title: 'Resources provided', value: stats?.stats?.resourcesProvided?.toLocaleString() || 0 },
+    { title: 'Distribution rate', value: stats?.stats?.distributionRate || '0%' }
   ];
 
   const typeData = stats?.stats?.byType?.map(t => ({
@@ -109,71 +109,68 @@ const DonorPortal = () => {
   })) || [];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6">
+    <div className="max-w-7xl mx-auto px-4 py-8">
       {/* Header */}
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-end mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 flex items-center">
-            <Heart className="w-8 h-8 mr-3 text-red-500" />
-            Donor Portal
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--ink)] flex items-center gap-2">
+            <Heart size={20} strokeWidth={1.5} className="text-[var(--ink-subtle)]" aria-hidden="true" />
+            Donor portal
           </h1>
-          <p className="text-gray-600">Track your impact and verify distributions</p>
+          <p className="text-[var(--ink-muted)] mt-1">Track your impact and verify distributions</p>
         </div>
-        <button onClick={loadData} className="btn-secondary flex items-center">
-          <RefreshCw className="w-4 h-4 mr-2" />
+        <button onClick={loadData} className="btn-secondary min-h-[44px] inline-flex items-center gap-2">
+          <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />
           Refresh
         </button>
       </div>
 
-      {/* Stat Cards */}
-      <form className="bg-white border rounded-xl p-5 mb-5 space-y-3" onSubmit={async e => {
+      {/* Record Donation */}
+      <form className="bg-white border border-[var(--line)] rounded-2xl p-6 mb-6 space-y-4 shadow-sm" onSubmit={async e => {
         e.preventDefault();
         const form = e.currentTarget;
         const data = Object.fromEntries(new FormData(form));
         setSaving(true);
         try {
           await api.post('/donations/create', { ...data, quantity: Number(data.quantity), unitValue: Number(data.unitValue) });
-          setMessage('Donation recorded in inventory.');
+          setMessage('Donation recorded in inventory');
           form.reset();
           await loadData();
         } catch (error) { setMessage(error.response?.data.message || 'Could not record donation'); }
         finally { setSaving(false); }
       }}>
-        <h2 className="font-semibold text-lg">Record a delivered donation</h2>
-        <div className="flex flex-wrap gap-2">
-          <input className="input" name="name" placeholder="Supply name" required />
+        <h2 className="font-medium text-base text-[var(--ink)]">Record a delivered donation</h2>
+        <div className="flex flex-wrap gap-3">
+          <input className="input flex-1 min-w-[180px]" name="name" placeholder="Supply name" required />
           <select className="input" aria-label="Resource type" name="type">{['water','food','shelter','medicine','clothing','hygiene','other'].map(t => <option key={t}>{t}</option>)}</select>
-          <input className="input" required type="number" min="1" name="quantity" placeholder="Quantity" />
-          <input className="input" name="unit" placeholder="Unit" required />
-          <input className="input" required type="number" min="0.01" step="0.01" name="unitValue" placeholder="USD per unit" />
-          <button disabled={saving} className="btn-primary">Record donation</button>
+          <input className="input w-28 tabular-nums" required type="number" min="1" name="quantity" placeholder="Qty" />
+          <input className="input w-28" name="unit" placeholder="Unit" required />
+          <input className="input w-36 tabular-nums" required type="number" min="0.01" step="0.01" name="unitValue" placeholder="USD per unit" />
+          <button disabled={saving} className="btn-primary min-h-[44px]">Record donation</button>
         </div>
-        <p role="status">{message}</p>
+        {message && <p role="status" className="text-sm text-[var(--ink-subtle)]">{message}</p>}
       </form>
-      {loadError ? <p role="alert">Contribution data unavailable. Use Refresh to retry.</p> : <>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        {statCards.map((card, index) => {
-          const Icon = card.icon;
-          return (
-            <div key={index} className="card">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-sm text-gray-600">{card.title}</p>
-                  <p className="text-2xl font-bold text-gray-900 mt-1">{card.value}</p>
-                </div>
-                <div className={`${card.color} p-3 rounded-lg`}>
-                  <Icon className="w-6 h-6 text-white" />
-                </div>
-              </div>
-            </div>
-          );
-        })}
+
+      {loadError ? (
+        <p role="alert" className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-4">
+          Contribution data unavailable. Use Refresh to retry.
+        </p>
+      ) : (
+      <>
+      {/* Stat Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        {statCards.map((card) => (
+          <div key={card.title} className="card">
+            <p className="text-sm text-[var(--ink-muted)]">{card.title}</p>
+            <p className="text-3xl font-medium text-[var(--ink)] tabular-nums mt-2">{card.value}</p>
+          </div>
+        ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         {/* Donations by Type */}
         <div className="card">
-          <h3 className="text-lg font-semibold mb-4">Donations by Type</h3>
+          <h3 className="text-base font-medium text-[var(--ink)] mb-4">Donations by type</h3>
           {typeData.length > 0 ? (
             <ResponsiveContainer width="100%" height={250}>
               <PieChart>
@@ -193,7 +190,7 @@ const DonorPortal = () => {
               </PieChart>
             </ResponsiveContainer>
           ) : (
-            <div className="h-64 flex items-center justify-center text-gray-500">
+            <div className="h-64 flex items-center justify-center text-sm text-[var(--ink-muted)]">
               No donation data available
             </div>
           )}
@@ -201,21 +198,18 @@ const DonorPortal = () => {
 
         {/* Verify Transaction */}
         <div className="card">
-          <h3 className="text-lg font-semibold mb-4 flex items-center">
-            <CheckCircle className="w-5 h-5 mr-2 text-green-600" />
-            Verify Transaction
+          <h3 className="text-base font-medium text-[var(--ink)] mb-4 flex items-center gap-2">
+            <CheckCircle size={16} strokeWidth={1.5} className="text-[var(--ink-subtle)]" aria-hidden="true" />
+            Verify transaction
           </h3>
           
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
-            <p className="text-sm text-blue-800">
-              <strong>How to verify:</strong> Copy a transaction hash from the list below, 
-              paste it here, and click Verify to confirm it's recorded on the blockchain.
-            </p>
-          </div>
+          <p className="text-sm text-[var(--ink-muted)] mb-4">
+            Copy a transaction hash from the list below, paste it here, and click Verify to confirm it is recorded on the ledger.
+          </p>
           
-          <div className="flex space-x-2 mb-4">
+          <div className="flex gap-2 mb-4">
             <div className="relative flex-1">
-              <Hash className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <Hash size={16} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true" />
               <input
                 type="text"
                 value={verifyHash}
@@ -225,20 +219,20 @@ const DonorPortal = () => {
                   setVerificationResult(null);
                 }}
                 onKeyPress={(e) => e.key === 'Enter' && verifyTransaction()}
-                placeholder="Paste transaction hash here..."
+                placeholder="Transaction hash"
                 className="input pl-10 font-mono text-sm"
               />
             </div>
             <button 
               onClick={() => verifyTransaction()} 
               disabled={verifying || !verifyHash.trim()}
-              className="btn-primary flex items-center"
+              className="btn-primary min-h-[44px] inline-flex items-center gap-2"
             >
               {verifying ? (
-                <RefreshCw className="w-4 h-4 animate-spin" />
+                <RefreshCw size={16} strokeWidth={1.5} className="animate-spin" aria-hidden="true" />
               ) : (
                 <>
-                  <Search className="w-4 h-4 mr-2" />
+                  <Search size={16} strokeWidth={1.5} aria-hidden="true" />
                   Verify
                 </>
               )}
@@ -247,31 +241,35 @@ const DonorPortal = () => {
 
           {/* Verification Result */}
           {verificationResult && (
-            <div className={`p-4 rounded-lg ${verificationResult.verified ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
+            <div className={`p-4 rounded-xl border text-sm ${
+              verificationResult.verified
+                ? 'bg-[var(--mint-tint)] border-[var(--line-strong)] text-[var(--ink)]'
+                : 'bg-red-50 border-red-200 text-red-900'
+            }`}>
               {verificationResult.verified ? (
-                <div className="text-green-800">
-                  <div className="flex items-center mb-2">
-                    <CheckCircle className="w-5 h-5 mr-2" />
-                    <strong>✓ Verified on Blockchain!</strong>
+                <div>
+                  <div className="flex items-center gap-2 font-medium mb-2">
+                    <CheckCircle size={16} strokeWidth={1.5} className="text-[var(--sea)]" aria-hidden="true" />
+                    Verified on ledger
                   </div>
-                  <div className="text-sm space-y-1">
+                  <div className="space-y-1 text-[var(--ink-subtle)] tabular-nums">
                     {verificationResult.transaction?.beneficiary && (
-                      <p><strong>Beneficiary:</strong> {verificationResult.transaction.beneficiary}</p>
+                      <p><span className="font-medium text-[var(--ink)]">Beneficiary:</span> {verificationResult.transaction.beneficiary}</p>
                     )}
                     {verificationResult.transaction?.date && (
-                      <p><strong>Date:</strong> {new Date(verificationResult.transaction.date).toLocaleString()}</p>
+                      <p><span className="font-medium text-[var(--ink)]">Date:</span> {new Date(verificationResult.transaction.date).toLocaleString()}</p>
                     )}
                     {verificationResult.transaction?.totalValue && (
-                      <p><strong>Value:</strong> ${verificationResult.transaction.totalValue}</p>
+                      <p><span className="font-medium text-[var(--ink)]">Value:</span> ${verificationResult.transaction.totalValue}</p>
                     )}
                     {verificationResult.blockchain?.blockNumber && (
-                      <p><strong>Block #:</strong> {verificationResult.blockchain.blockNumber}</p>
+                      <p><span className="font-medium text-[var(--ink)]">Block:</span> #{verificationResult.blockchain.blockNumber}</p>
                     )}
                   </div>
                 </div>
               ) : (
-                <div className="text-red-800 flex items-center">
-                  <XCircle className="w-5 h-5 mr-2" />
+                <div className="flex items-center gap-2">
+                  <XCircle size={16} strokeWidth={1.5} aria-hidden="true" />
                   <span>{verificationResult.error || 'Transaction not found or invalid'}</span>
                 </div>
               )}
@@ -282,57 +280,55 @@ const DonorPortal = () => {
 
       {/* Transaction History with Hashes */}
       <div className="card">
-        <h3 className="text-lg font-semibold mb-4 flex items-center">
-          <Clock className="w-5 h-5 mr-2 text-blue-600" />
-          Recent Aid Distributions (with Blockchain Hashes)
-        </h3>
-        
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
-          <p className="text-sm text-yellow-800">
-            💡 <strong>Tip:</strong> Click the copy button next to any hash, then paste it above to verify the transaction.
-          </p>
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+          <h3 className="text-base font-medium text-[var(--ink)] flex items-center gap-2">
+            <Clock size={16} strokeWidth={1.5} className="text-[var(--ink-subtle)]" aria-hidden="true" />
+            Recent aid distributions
+          </h3>
+          <span className="text-xs text-[var(--ink-muted)]">Select copy or verify to inspect any hash</span>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="min-w-full">
+          <table className="min-w-full tabular-nums">
             <thead>
-              <tr className="text-left text-sm text-gray-500 border-b">
-                <th className="pb-3">Block #</th>
-                <th className="pb-3">Description</th>
-                <th className="pb-3">Date</th>
-                <th className="pb-3">Transaction Hash</th>
+              <tr className="text-left text-xs font-medium text-[var(--ink-muted)] border-b border-[var(--line)]">
+                <th className="pb-3 pr-4">Block</th>
+                <th className="pb-3 pr-4">Description</th>
+                <th className="pb-3 pr-4">Date</th>
+                <th className="pb-3 pr-4">Transaction hash</th>
                 <th className="pb-3">Actions</th>
               </tr>
             </thead>
             <tbody>
               {ledgerEntries.length > 0 ? (
                 ledgerEntries.map((entry, index) => (
-                  <tr key={index} className="border-b border-gray-100 hover:bg-gray-50">
-                    <td className="py-3">
-                      <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-sm font-mono">
+                  <tr key={index} className="border-b border-[var(--line)] last:border-b-0 text-sm hover:bg-[var(--paper)]">
+                    <td className="py-3 pr-4">
+                      <span className="font-mono text-xs text-[var(--ink-subtle)]">
                         #{entry.blockNumber}
                       </span>
                     </td>
-                    <td className="py-3 text-sm">{entry.description || entry.type}</td>
-                    <td className="py-3 text-sm text-gray-600">
+                    <td className="py-3 pr-4 text-[var(--ink)]">{entry.description || entry.type}</td>
+                    <td className="py-3 pr-4 text-[var(--ink-muted)]">
                       {new Date(entry.timestamp).toLocaleDateString()}
                     </td>
-                    <td className="py-3">
-                      <code className="bg-gray-100 px-2 py-1 rounded text-xs font-mono">
+                    <td className="py-3 pr-4">
+                      <code className="bg-[var(--surface-muted)] px-2 py-1 rounded text-xs font-mono text-[var(--ink-subtle)]">
                         {formatHash(entry.hash)}
                       </code>
                     </td>
                     <td className="py-3">
-                      <div className="flex space-x-2">
+                      <div className="flex gap-1">
                         <button
                           onClick={() => copyToClipboard(entry.hash)}
-                          className="p-1 hover:bg-gray-200 rounded transition-colors"
+                          className="p-2 hover:bg-[var(--surface-muted)] rounded-lg transition-colors"
                           title="Copy hash"
+                          aria-label="Copy hash"
                         >
                           {copiedHash === entry.hash ? (
-                            <CheckCircle className="w-4 h-4 text-green-600" />
+                            <CheckCircle size={16} strokeWidth={1.5} className="text-[var(--sea)]" aria-hidden="true" />
                           ) : (
-                            <Copy className="w-4 h-4 text-gray-600" />
+                            <Copy size={16} strokeWidth={1.5} className="text-[var(--ink-subtle)]" aria-hidden="true" />
                           )}
                         </button>
                         <button
@@ -340,11 +336,12 @@ const DonorPortal = () => {
                             setVerifyHash(entry.hash);
                             verifyTransaction(entry.hash);
                           }}
-                          className="p-1 hover:bg-blue-100 rounded transition-colors"
+                          className="p-2 hover:bg-[var(--mint-tint)] rounded-lg transition-colors"
                           disabled={verifying}
-                          title="Verify this transaction"
+                          title="Verify transaction"
+                          aria-label="Verify transaction"
                         >
-                          <Eye className="w-4 h-4 text-blue-600" />
+                          <Eye size={16} strokeWidth={1.5} className="text-[var(--sea)]" aria-hidden="true" />
                         </button>
                       </div>
                     </td>
@@ -352,7 +349,7 @@ const DonorPortal = () => {
                 ))
               ) : (
                 <tr>
-                  <td colSpan="5" className="py-8 text-center text-gray-500">
+                  <td colSpan="5" className="py-8 text-center text-sm text-[var(--ink-muted)]">
                     No transactions found. Aid distributions will appear here.
                   </td>
                 </tr>
@@ -361,31 +358,35 @@ const DonorPortal = () => {
           </table>
         </div>
 
-        {/* Show more recent distributions from stats if available */}
+        {/* Recent Distributions */}
         {stats?.recentAidDistributions?.length > 0 && (
-          <div className="mt-6 pt-6 border-t">
-            <h4 className="font-medium mb-3">Your Recent Distributions</h4>
+          <div className="mt-6 pt-6 border-t border-[var(--line)]">
+            <h4 className="text-sm font-medium text-[var(--ink)] mb-3">Recent distributions</h4>
             <div className="space-y-2">
               {stats.recentAidDistributions.slice(0, 5).map((dist, index) => (
-                <div key={index} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                <div key={index} className="flex flex-wrap items-center justify-between gap-2 p-3 bg-[var(--paper)] border border-[var(--line)] rounded-xl text-sm">
                   <div>
-                    <span className="font-medium">{dist.beneficiary?.name || 'Beneficiary'}</span>
-                    <span className="text-sm text-gray-500 ml-2">
+                    <span className="font-medium text-[var(--ink)]">{dist.beneficiary?.name || 'Beneficiary'}</span>
+                    <span className="text-[var(--ink-muted)] ml-2">
                       {dist.items?.map(i => `${i.quantity} ${i.itemName}`).join(', ')}
                     </span>
                   </div>
-                  <div className="flex items-center space-x-3">
-                    <span className="text-sm text-gray-500">
+                  <div className="flex items-center gap-3 tabular-nums">
+                    <span className="text-xs text-[var(--ink-muted)]">
                       {new Date(dist.distributionDate).toLocaleDateString()}
                     </span>
-                    {dist.trackingId && <a className="text-blue-700 underline" href={'/track/' + dist.trackingId}>Journey</a>}
+                    {dist.trackingId && (
+                      <a className="text-[var(--sea)] font-medium hover:underline" href={'/track/' + dist.trackingId}>
+                        Journey
+                      </a>
+                    )}
                     {dist.transactionHash && (
                       <button
                         onClick={() => copyToClipboard(dist.transactionHash)}
-                        className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded flex items-center"
+                        className="text-xs bg-[var(--mint-tint)] text-[var(--ink)] border border-[var(--line-strong)] px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5"
                       >
-                        <Copy className="w-3 h-3 mr-1" />
-                        {copiedHash === dist.transactionHash ? 'Copied!' : 'Copy Hash'}
+                        <Copy size={12} strokeWidth={1.5} aria-hidden="true" />
+                        {copiedHash === dist.transactionHash ? 'Copied' : 'Copy hash'}
                       </button>
                     )}
                   </div>
@@ -395,7 +396,7 @@ const DonorPortal = () => {
           </div>
         )}
       </div>
-      </>}
+      </>)}
     </div>
   );
 };

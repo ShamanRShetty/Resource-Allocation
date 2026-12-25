@@ -43,10 +43,16 @@ export default function Home() {
   const navigate = useNavigate();
   const [stats, setStats] = useState();
   useEffect(() => {
+    const controller = new AbortController();
     api
-      .get('/stats')
+      .get('/stats', { signal: controller.signal })
       .then((r) => setStats(r.data))
-      .catch(() => setStats(null));
+      .catch((err) => {
+        if (err.name !== 'CanceledError' && err.name !== 'AbortError') {
+          setStats(null);
+        }
+      });
+    return () => controller.abort();
   }, []);
   const destination = isAuthenticated ? '/dashboard' : '/login';
   function track(event) {
@@ -64,7 +70,7 @@ export default function Home() {
             <a href="#process">How it works</a>
           </nav>
           <Link className="sign-link" to="/login">
-            Sign in <ArrowRight size={18} />
+            Sign in <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
           </Link>
         </header>
       )}
@@ -73,7 +79,7 @@ export default function Home() {
           <h1>
             Disaster relief,
             <br />
-            <span>coordinated.</span>
+            <span>coordinated</span>
           </h1>
           <p>
             Bring field teams, local organizations and donors together to get essential supplies to
@@ -81,21 +87,25 @@ export default function Home() {
           </p>
           <div className="actions">
             <Link to={destination} className="entry">
-              {isAuthenticated ? 'Open dashboard' : 'Team sign in'} <ArrowRight size={19} />
+              {isAuthenticated ? 'Open dashboard' : 'Team sign in'} <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
             </Link>
             <a href="#process">
-              How it works <ArrowDown size={17} />
+              How it works <ArrowDown size={16} strokeWidth={1.5} aria-hidden="true" />
             </a>
           </div>
         </div>
         <form className="tracker" onSubmit={track}>
-          <div className="journey" aria-label="Packing, transit and handover">
-            {[Package, Truck, HandHeart].map((Icon) => (
-              <span key={Icon.displayName}>{createElement(Icon, { size: 25 })}</span>
+          <div className="journey" role="img" aria-label="Packing, transit and handover">
+            {[
+              ['packing', Package],
+              ['transit', Truck],
+              ['handover', HandHeart]
+            ].map(([step, Icon]) => (
+              <span key={step}>{createElement(Icon, { size: 20, strokeWidth: 1.5, 'aria-hidden': true })}</span>
             ))}
           </div>
           <h2>Track a delivery</h2>
-          <label htmlFor="tracking-code">Enter the tracking ID from your relief team.</label>
+          <label htmlFor="tracking-code">Enter the tracking ID from your relief team</label>
           <div className="lookup">
             <input
               required
@@ -107,7 +117,7 @@ export default function Home() {
               spellCheck={false}
             />
             <button>
-              Track <ArrowRight size={17} />
+              Track <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
             </button>
           </div>
         </form>
@@ -116,20 +126,20 @@ export default function Home() {
         <div className="wrap">
           {metrics.map(([Icon, key, label]) => (
             <div key={key}>
-              {createElement(Icon, { size: 27 })}
+              {createElement(Icon, { size: 18, strokeWidth: 1.5, 'aria-hidden': true })}
               <strong>{stats?.[key]?.toLocaleString() ?? '—'}</strong>
               <span>{label}</span>
             </div>
           ))}
         </div>
-        {stats === null && <p role="status">Statistics are currently unavailable.</p>}
+        {stats === null && <p role="status">Statistics are currently unavailable</p>}
       </section>
       <section className="wrap process" id="process">
         <h2>How it works</h2>
         <div>
           {stages.map(([Icon, title, copy]) => (
             <article key={title}>
-              {createElement(Icon, { size: 28 })}
+              {createElement(Icon, { size: 18, strokeWidth: 1.5, 'aria-hidden': true })}
               <h3>{title}</h3>
               <p>{copy}</p>
             </article>

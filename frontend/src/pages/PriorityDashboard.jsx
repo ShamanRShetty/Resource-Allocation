@@ -150,13 +150,15 @@ const PriorityDashboard = () => {
 
   const getColorForPriority = (color) => {
     const colors = {
-      red: '#ef4444',
-      orange: '#f97316',
-      yellow: '#eab308',
-      green: '#22c55e'
+      red: '#dc2626',
+      orange: '#d97706',
+      yellow: '#ca8a04',
+      green: '#16a34a'
     };
     return colors[color] || '#6b7280';
   };
+
+  const formatPriorityLabel = (level) => level ? level.charAt(0) + level.slice(1).toLowerCase() : '';
   
   const formatETA = (date) => {
     if (!date) return 'Unknown';
@@ -201,39 +203,39 @@ const PriorityDashboard = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 py-6">
       {/* Header */}
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-end mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 flex items-center">
-            <AlertTriangle className="w-8 h-8 mr-3 text-red-500" />
-            Priority Dashboard
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--ink)] flex items-center gap-2">
+            <AlertTriangle size={20} strokeWidth={1.5} className="text-[var(--ink-subtle)]" aria-hidden="true" />
+            Priority dashboard
           </h1>
-          <p className="text-gray-600">Vulnerability-based aid prioritization</p>
+          <p className="text-[var(--ink-muted)] mt-1">Vulnerability-based aid prioritization</p>
         </div>
         
-        <div className="flex items-center space-x-4">
-          <label className="flex items-center text-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm text-[var(--ink-subtle)] min-h-[44px]">
             <input
               type="checkbox"
               checked={autoRefresh}
               onChange={(e) => setAutoRefresh(e.target.checked)}
-              className="mr-2"
+              className="rounded border-[var(--border-control)]"
             />
             Auto-refresh (30s)
           </label>
           
-          <button onClick={() => { loadDashboard(); loadMapData(); }} className="btn-secondary">
-            <RefreshCw className="w-4 h-4 mr-2" />
+          <button onClick={() => { loadDashboard(); loadMapData(); }} className="btn-secondary min-h-[44px] inline-flex items-center gap-2">
+            <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />
             Refresh
           </button>
           
-          {user.role === 'admin' && <button disabled={updating} onClick={triggerManualUpdate} className="btn-primary">
-            <TrendingUp className="w-4 h-4 mr-2" />
-            Recalculate All
+          {user.role === 'admin' && <button disabled={updating} onClick={triggerManualUpdate} className="btn-primary min-h-[44px] inline-flex items-center gap-2">
+            <TrendingUp size={16} strokeWidth={1.5} aria-hidden="true" />
+            Recalculate all
           </button>}
         </div>
       </div>
       
-      {updateMessage && <p role="status">{updateMessage}</p>}
+      {updateMessage && <p role="status" className="text-sm text-[var(--ink-subtle)] mb-4">{updateMessage}</p>}
       {error && (
         <div className="alert-error mb-6">{error}</div>
       )}
@@ -249,22 +251,22 @@ const PriorityDashboard = () => {
           <button
             key={level}
             onClick={() => { setMapData([]); setSelectedPriority(selectedPriority === level ? null : level); }}
-            className={`card text-center transition-all cursor-pointer ${
-              selectedPriority === level ? 'ring-4 ring-blue-500' : ''
+            className={`card text-left transition-colors cursor-pointer ${
+              selectedPriority === level ? 'ring-2 ring-[var(--sea)]' : ''
             }`}
             style={{
-              borderLeft: `6px solid ${getColorForPriority(color)}`
+              borderLeft: `4px solid ${getColorForPriority(color)}`
             }}
           >
+            <div className="text-sm font-medium text-[var(--ink-subtle)]">{formatPriorityLabel(level)}</div>
             <div
-              className="text-4xl font-bold mb-2"
+              className="text-3xl font-medium tabular-nums my-1"
               style={{ color: getColorForPriority(color) }}
             >
               {data?.count || 0}
             </div>
-            <div className="text-sm font-medium text-gray-700">{level}</div>
-            <div className="text-xs text-gray-500 mt-1">
-              Avg Score: {data?.avgScore || 0}
+            <div className="text-xs text-[var(--ink-muted)] tabular-nums">
+              Avg score {data?.avgScore || 0}
             </div>
           </button>
         ))}
@@ -272,9 +274,9 @@ const PriorityDashboard = () => {
       
       {/* Overdue Alert */}
       {dashboard?.overdue > 0 && (
-        <div className="alert-error mb-6 flex items-center">
-          <Bell className="w-5 h-5 mr-2 animate-pulse" />
-          <strong>{dashboard.overdue}</strong> deliveries are overdue!
+        <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-900 flex items-center gap-2 text-sm">
+          <Bell size={16} strokeWidth={1.5} aria-hidden="true" />
+          <span className="tabular-nums"><strong>{dashboard.overdue}</strong> deliveries are overdue</span>
         </div>
       )}
       
@@ -282,29 +284,34 @@ const PriorityDashboard = () => {
         {/* Map */}
         <div className="lg:col-span-2 card">
           <div className="flex justify-between items-center mb-4">
-            <h3 className="text-lg font-semibold">
-              Priority Map {selectedPriority && `- ${selectedPriority}`}
+            <h3 className="text-base font-medium text-[var(--ink)]">
+              Priority map{selectedPriority ? ` · ${formatPriorityLabel(selectedPriority)}` : ''}
             </h3>
-            <span className="text-sm text-gray-500">
-              {mapError ? 'Map data unavailable' : mapData.length + ' beneficiaries'}
+            <span className="text-sm text-[var(--ink-muted)] tabular-nums">
+              {mapError ? 'Map data unavailable' : `${mapData.length} beneficiaries`}
             </span>
           </div>
           
           <div  
-  ref={mapContainer} 
-  className="w-full rounded-lg border border-gray-300"
-  style={{ height: '600px' }}  // ← THIS IS REQUIRED
-/>
+            ref={mapContainer} 
+            className="w-full rounded-lg border border-[var(--line)]"
+            style={{ height: '600px' }}
+          />
           
           {/* Legend */}
-          <div className="flex items-center justify-center space-x-4 mt-4 text-sm">
-            {['red', 'orange', 'yellow', 'green'].map(color => (
-              <span key={color} className="flex items-center">
+          <div className="flex flex-wrap items-center justify-center gap-4 mt-4 text-sm text-[var(--ink-subtle)]">
+            {[
+              ['red', 'Critical'],
+              ['orange', 'High'],
+              ['yellow', 'Medium'],
+              ['green', 'Low']
+            ].map(([color, label]) => (
+              <span key={color} className="flex items-center gap-1.5">
                 <span
-                  className="w-4 h-4 rounded-full mr-1"
+                  className="w-2.5 h-2.5 rounded-full"
                   style={{ backgroundColor: getColorForPriority(color) }}
                 />
-                {color.charAt(0).toUpperCase() + color.slice(1)}
+                {label}
               </span>
             ))}
           </div>
@@ -312,9 +319,9 @@ const PriorityDashboard = () => {
         
         {/* Urgent Cases */}
         <div className="card">
-          <h3 className="text-lg font-semibold mb-4 flex items-center">
-            <Clock className="w-5 h-5 mr-2 text-red-500" />
-            Urgent Cases
+          <h3 className="text-base font-medium text-[var(--ink)] mb-4 flex items-center gap-2">
+            <Clock size={16} strokeWidth={1.5} className="text-[var(--ink-subtle)]" aria-hidden="true" />
+            Urgent cases
           </h3>
           
           <div className="space-y-3 max-h-96 overflow-y-auto">
@@ -322,23 +329,22 @@ const PriorityDashboard = () => {
               dashboard.urgent.map(ben => (
                 <div
                   key={ben._id}
-                  className="p-3 rounded-lg"
+                  className="p-3 rounded-lg bg-[var(--paper)] border border-[var(--line)]"
                   style={{
-                    backgroundColor: `${getColorForPriority(ben.priorityColor)}15`,
-                    borderLeft: `4px solid ${getColorForPriority(ben.priorityColor)}`
+                    borderLeft: `3px solid ${getColorForPriority(ben.priorityColor)}`
                   }}
                 >
-                  <div className="font-medium">{ben.name}</div>
-                  <div className="text-sm text-gray-600">
-                    Score: {ben.vulnerabilityScore}/100
+                  <div className="font-medium text-[var(--ink)]">{ben.name}</div>
+                  <div className="text-sm text-[var(--ink-subtle)] tabular-nums">
+                    Score {ben.vulnerabilityScore}/100
                   </div>
-                  <div className="text-xs text-gray-500 mt-1">
-                    ETA: {formatETA(ben.estimatedDelivery)}
+                  <div className="text-xs text-[var(--ink-muted)] mt-1 tabular-nums">
+                    ETA {formatETA(ben.estimatedDelivery)}
                   </div>
                 </div>
               ))
             ) : (
-              <p className="text-gray-500 text-center py-4">No urgent cases</p>
+              <p className="text-[var(--ink-muted)] text-center py-6 text-sm">No urgent cases</p>
             )}
           </div>
         </div>
@@ -347,39 +353,43 @@ const PriorityDashboard = () => {
       {/* Recent Escalations */}
       {dashboard?.recentEscalations?.length > 0 && (
         <div className="card mt-6">
-          <h3 className="text-lg font-semibold mb-4 flex items-center">
-            <TrendingUp className="w-5 h-5 mr-2 text-orange-500" />
-            Recent Priority Escalations (Last 24h)
+          <h3 className="text-base font-medium text-[var(--ink)] mb-4 flex items-center gap-2">
+            <TrendingUp size={16} strokeWidth={1.5} className="text-[var(--ink-subtle)]" aria-hidden="true" />
+            Recent escalations (last 24h)
           </h3>
           
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tabular-nums">
               <thead>
-                <tr className="text-left text-sm text-gray-500 border-b">
-                  <th className="pb-3">Beneficiary</th>
-                  <th className="pb-3">Score</th>
-                  <th className="pb-3">Priority</th>
-                  <th className="pb-3">ETA</th>
+                <tr className="text-left text-xs font-medium text-[var(--ink-muted)] border-b border-[var(--line)]">
+                  <th className="pb-3 pr-4">Beneficiary</th>
+                  <th className="pb-3 pr-4">Score</th>
+                  <th className="pb-3 pr-4">Priority</th>
+                  <th className="pb-3 pr-4">ETA</th>
                   <th className="pb-3">Updated</th>
                 </tr>
               </thead>
               <tbody>
                 {dashboard.recentEscalations.map(ben => (
-                  <tr key={ben._id} className="border-b border-gray-100">
-                    <td className="py-3">{ben.name}</td>
-                    <td className="py-3">
-                      <span className="font-bold">{ben.vulnerabilityScore}</span>/100
+                  <tr key={ben._id} className="border-b border-[var(--line)] last:border-b-0 text-sm">
+                    <td className="py-3 pr-4 text-[var(--ink)]">{ben.name}</td>
+                    <td className="py-3 pr-4 text-[var(--ink-subtle)]">
+                      <span className="font-medium text-[var(--ink)]">{ben.vulnerabilityScore}</span>/100
                     </td>
-                    <td className="py-3">
+                    <td className="py-3 pr-4">
                       <span
-                        className="px-2 py-1 rounded text-xs font-bold text-white"
-                        style={{ backgroundColor: getColorForPriority(ben.priorityColor) }}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium"
+                        style={{ color: getColorForPriority(ben.priorityColor) }}
                       >
-                        {ben.priorityLevel}
+                        <span
+                          className="w-2 h-2 rounded-full"
+                          style={{ backgroundColor: getColorForPriority(ben.priorityColor) }}
+                        />
+                        {formatPriorityLabel(ben.priorityLevel)}
                       </span>
                     </td>
-                    <td className="py-3">{formatETA(ben.estimatedDelivery)}</td>
-                    <td className="py-3 text-sm text-gray-500">
+                    <td className="py-3 pr-4 text-[var(--ink-subtle)]">{formatETA(ben.estimatedDelivery)}</td>
+                    <td className="py-3 text-[var(--ink-muted)]">
                       {formatDistanceToNow(new Date(ben.lastScoreUpdate), { addSuffix: true })}
                     </td>
                   </tr>
