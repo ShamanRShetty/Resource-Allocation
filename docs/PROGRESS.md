@@ -1,5 +1,16 @@
 # ResilienceHub progress
 
+## Phase 2 · frontend modularization
+
+Starting from a3c0b4f on `resiliencehub-local-testing`, migrated the 13 pages into ten features without a visual redesign. Existing paths and role rules share a typed route registry. App providers handle session changes, connectivity, query cache and sync. Lazy pages share loading and error handling. Charts, layout controls, forms and empty states now have reusable homes.
+
+- Split registration, field assessments and aid distribution into smaller views and workflow hooks. React Hook Form and Zod cover household and donation forms. Removed the two unused donation form files after tracing the routed portal.
+- Moved transport to services and server reads for Home and Dashboard to TanStack Query. Keep offline writes in the existing IndexedDB queue. No database migration or cache key reset is required.
+- Production builds generate the service worker with lazy chunks in the offline cache. Face inference remains on the server. Its runtime and models load on demand, sharing concurrent initialization.
+- Passed frontend lint, incremental TypeScript checking, production build, both frontend Chromium suites, root production browser walkthrough and 16 backend tests. Browser checks covered sign-in, page navigation, a first offline visit to registration and reload, queued registration and distribution, synchronization, stock, donations, tracking and recovery.
+- Camera rejection and acceptance used simulated inputs and responses. Model loading was tested separately. Real biometric accuracy, physical field devices and live routing providers remain unverified. Page smoke checks do not exercise every action or role combination.
+- Follow up on the large MapLibre chunk, offline installation bandwidth, stale browser compatibility data and Zod bundler annotation warnings. Extend types to JS workflows incrementally and measure first verification latency.
+
 ## Phase 1 · backend modularization complete
 
 Branch `resiliencehub-local-testing`, starting from bb0cd90. This phase followed the requested modular monolith scope. The Phase 0 audit below is historical. Read the [current architecture](CURRENT_ARCHITECTURE.md), [API reference](API_REFERENCE.md) and [remaining roadmap](IMPLEMENTATION_ROADMAP.md) before starting the next phase.

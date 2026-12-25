@@ -77,7 +77,12 @@ test('feature modules share transactions, authorization and replay receipts', as
   const Resource = require('../src/modules/inventory/Resource.model');
   const Ledger = require('../src/modules/audit/Ledger.model');
   assert.equal(require('../models/User'), User);
-  assert.equal(require('../utils/biometric').areModelsLoaded(), true);
+  const biometric = require('../utils/biometric');
+  assert.equal(biometric.areModelsLoaded(), false);
+  const first = biometric.loadModels();
+  assert.equal(first, biometric.loadModels());
+  assert.equal(await first, true);
+  assert.equal(biometric.areModelsLoaded(), true);
   assert.equal((await call('ready', 200)).ready, true);
   const account = {
     name: 'Test operator',

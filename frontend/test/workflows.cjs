@@ -65,6 +65,33 @@ const assert = require('node:assert/strict');
     await page.getByRole('button', { name: 'Start Camera' }).click();
     await page.getByRole('button', { name: 'Capture Photo' }).click();
     await page.getByText('Photo captured').waitFor();
+    // Synthetic camera and match responses exercise the browser contract only.
+    let verificationCalls = 0;
+    await page.route('**/api/beneficiaries?*', route => route.fulfill({ json: {
+      beneficiaries: [{ _id: 'example-id', name: 'Camera Test', faceStatus: 'enrolled' }]
+    }}));
+    await page.route('**/api/logistics/resources?*', route => route.fulfill({json:{resources:[]}}));
+    await page.route('**/api/aid/verify-biometric', route => {
+      const body = route.request().postDataJSON();
+      assert.equal(body.beneficiaryId, 'example-id');
+      assert.match(body.faceImageData, /^data:image\/jpeg;base64,/);
+      verificationCalls++;
+      return route.fulfill({json:{verified: verificationCalls === 2, distance: verificationCalls === 2 ? 0.2 : 0.8}});
+    });
+    await page.goto('/aid-distribution');
+    await page.getByPlaceholder('Search by name or ID...').fill('Camera');
+    await page.getByRole('button',{name:'Search beneficiaries'}).click();
+    await page.getByText('Camera Test',{exact:true}).click();
+    assert.ok(await page.getByRole('button',{name:'Manual Override'}).isDisabled());
+    for (const expected of [/Biometric verification failed/, /Live Face Match/]) {
+      await page.getByRole('button',{name:'Verify with Face Scan'}).click();
+      await page.waitForFunction(()=>document.querySelector('video')?.videoWidth > 0);
+      await page.getByRole('button',{name:'Capture & Verify'}).click();
+      await page.getByText(expected).first().waitFor();
+    }
+    assert.equal(verificationCalls,2);
+    await page.unroute('**/api/beneficiaries?*');
+    await page.unroute('**/api/logistics/resources?*');
     await signIn('admin');
     for (const [path, warning, misleading] of [
       ['/logistics', /Logistics data unavailable/, /No eligible requests/],

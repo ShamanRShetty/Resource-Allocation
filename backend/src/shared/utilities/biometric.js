@@ -5,14 +5,11 @@ const { faceThresholds } = require('../../config/environment.cts');
  * Uses face-api.js for actual face detection and recognition
  */
 
-const faceapi = require('face-api.js');
-const canvas = require('canvas');
+let faceapi;
+let canvas;
+let loading;
 const fs = require('fs');
 const path = require('path');
-
-// Patch nodejs environment for face-api.js
-const { Canvas, Image, ImageData } = canvas;
-faceapi.env.monkeyPatch({ Canvas, Image, ImageData });
 
 // Model paths
 const MODEL_PATH = path.join(__dirname, '../../..', 'models', 'face-api-models');
@@ -24,7 +21,15 @@ let modelLoadError = null;
 /**
  * Load face recognition models
  */
-async function loadModels() {
+// Share the first load across concurrent requests and allow retries on failure.
+function loadModels() {
+  if (!loading) {
+    loading = initializeModels().finally(() => { loading = undefined; });
+  }
+  return loading;
+}
+
+async function initializeModels() {
   if (modelsLoaded) {
     return true;
   }
@@ -49,6 +54,11 @@ async function loadModels() {
       }
     }
 
+    faceapi = require('face-api.js');
+    canvas = require('canvas');
+    const { Canvas, Image, ImageData } = canvas;
+    faceapi.env.monkeyPatch({ Canvas, Image, ImageData });
+
     // Load models
 
     await faceapi.nets.tinyFaceDetector.loadFromDisk(MODEL_PATH);
@@ -64,6 +74,7 @@ async function loadModels() {
   } catch (error) {
     modelsLoaded = false;
     modelLoadError = error;
+    require('./logger')('biometric.models_unavailable', {}, 'error');
 
     return false;
   }
@@ -331,10 +342,5 @@ exports.areModelsLoaded = () => {
 exports.getModelLoadError = () => {
   return modelLoadError;
 };
-
-// Try to load models on module initialization
-loadModels().then((loaded) => {
-  if (!loaded) require('./logger')('biometric.models_unavailable', {}, 'error');
-});
 
 module.exports = exports;

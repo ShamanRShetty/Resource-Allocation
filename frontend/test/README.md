@@ -2,7 +2,9 @@
 
 Run from the repository root with both packages installed. The browser scripts use the existing `playwright-core` dependency in `backend`. Set `CHROMIUM_PATH` if Chromium is installed outside `/usr/bin/chromium`.
 
-For the production build and database walkthrough, run `npm run test:browser`. It uses a disposable database and checks offline registration, synchronization, donation entry, loss reporting, aid distribution and remaining stock. It also opens the other staff pages and checks for browser and API errors.
+For the production build and database walkthrough, run `npm run test:browser`. It uses a disposable database and checks offline registration, synchronization, donation entry, loss reporting, aid distribution and remaining stock. Registration is first opened offline and reloaded to check lazy asset caching. It also opens the other staff pages and checks for browser and API errors.
+
+The workflow suite simulates camera capture and both rejected and accepted verification responses. It cannot establish real face matching accuracy.
 
 For repeatable failure cases, start `npm --prefix frontend run dev`. Run these commands in a second terminal. Set `FRONTEND_URL` if Vite uses a different address from `http://localhost:5173`.
 

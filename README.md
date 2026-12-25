@@ -75,7 +75,7 @@ Registrations, loss reports and manual handovers saved offline remain provisiona
 
 - `npm test` starts or reuses local MongoDB and runs an API integration test against an isolated temporary database.
 - `npm run test:browser` builds the site and runs the Chromium workflow with a separate temporary database. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. The test blocks external requests.
-- `npm --prefix frontend run lint` checks the React project.
+- `npm --prefix frontend run lint` checks the React project. Run `npm --prefix frontend run typecheck` for TypeScript files.
 - For hot reload, stop the demo, run `bash scripts/mongo.sh`, and set `MONGO_URI` and a private `JWT_SECRET` for the backend. Run `npm --prefix backend run dev` and `npm --prefix frontend run dev` in separate terminals. Vite proxies `/api` to port 5000. For offline testing use the built site. The local database URI for demo accounts is `mongodb://127.0.0.1:27018/resilience_demo?directConnection=true`.
 - Other deployments require a transaction-capable MongoDB replica set or Atlas, a private signing secret and a same-origin API proxy or appropriate `VITE_API_URL` and `FRONTEND_URL`. Configure `VITE_MAP_STYLE`, `VITE_OSRM_URL`, and optional MapTiler or Mapbox keys for approved providers. Location lookup, route generation and maps can transmit coordinates to external services.
 
@@ -111,7 +111,7 @@ Four problems recur during disaster response.
 - React 18 + Vite
 - Tailwind CSS
 - React Router
-- Leaflet / React-Leaflet + Mapbox GL (maps)
+- MapLibre (maps), TanStack Query, React Hook Form and Zod
 - Recharts (dashboards/analytics)
 - Periodic refresh for tracking and priority maps
 - `idb` (IndexedDB wrapper for offline storage)
@@ -147,11 +147,12 @@ Resource-Allocation/
 │   └── server.js          # compatibility entry point
 └── frontend/
     ├── src/
-    │   ├── pages/          # Home, Login, Register, Dashboard, FieldWorker,
-    │   │                   #   AidDistribution, Logistics, LiveTracking,
-    │   │                   #   LedgerExplorer, PriorityDashboard, DonorPortal
-    │   └── ...
-    └── public/             # PWA manifest + service worker
+    │   ├── app/            # Routes, providers and layouts
+    │   ├── features/       # Business pages and hooks
+    │   ├── components/     # Shared UI, forms, layouts and charts
+    │   ├── services/       # HTTP and geocoding
+    │   └── offline/        # IndexedDB, field cache and worker template
+    └── public/             # Static assets. Vite generates dist/sw.js at build time.
 ```
 
 ## API Overview

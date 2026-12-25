@@ -44,9 +44,11 @@ const dbName = 'relief_ui_' + crypto.randomUUID();
     await page.fill('input[type=password]', password);
     await page.click('button[type=submit]');
     await page.waitForURL('**/dashboard');
+    // First visit to a lazy page must work without fetching its chunk from the server.
+    await page.locator('main h1').first().waitFor();
+    await ctx.setOffline(true);
     await page.goto(base + '/register');
     await page.locator('input[name=name]').waitFor();
-    await ctx.setOffline(true);
     await page.reload();
     await page.fill('input[name=name]', 'Browser Test');
     await page.click('button[type=submit]');
@@ -127,6 +129,7 @@ const dbName = 'relief_ui_' + crypto.randomUUID();
           document.querySelector('main')?.innerText.trim().length > 0 &&
           !document.querySelector('main .animate-spin')
       );
+      assert.equal(await page.getByText(/Unable to load this page/).count(), 0, path);
       console.log(path, (await page.locator('main').innerText()).slice(0, 70));
     }
     assert.deepEqual(errors, []);

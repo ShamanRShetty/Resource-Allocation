@@ -1,6 +1,6 @@
 # Migration sequence and technical debt
 
-Phase 0 documented the existing system. Phase 1 followed the requested backend modularization scope, including service extraction, validation, operational probes, regression coverage and browser selector repairs. The ordered items below are workstreams from the initial audit, independent of the user's phase numbers. Consult [progress](PROGRESS.md) for verified completion. Keep each change independently releasable on resiliencehub-local-testing. Read the [baseline](PROGRESS.md) and [target](TARGET_ARCHITECTURE.md) before selecting a slice.
+Phase 0 documented the existing system. Phase 1 followed the requested backend modularization scope, including service extraction, validation, operational probes, regression coverage and browser selector repairs. Phase 2 introduced frontend feature boundaries and lazy routing. The ordered items below are workstreams from the initial audit, independent of the user's phase numbers. Consult [progress](PROGRESS.md) for verified completion. Keep each change independently releasable on resiliencehub-local-testing. Read the [baseline](PROGRESS.md) and [target](TARGET_ARCHITECTURE.md) before selecting a slice.
 
 ## Prioritized debt
 
@@ -17,8 +17,8 @@ P0 blocks use with real relief data or shared deployments. P1 concerns operation
 | P1 | matchSupplies ignores priority. Scheduler is disconnected. Capped scores can tie. | Define filter semantics, test score boundaries with a controlled clock and report stale rankings. |
 | P1 | Server request limits are broad, some handlers expose raw error text and configuration examples drift. Health is process-only. | Validate configuration at startup, cap requests by operation, standardize safe errors, add readiness and test restores. |
 | P1 | FieldWorker and Register duplicate intake. Inconsistent labels, notices and routing providers complicate field work. | Share validated inputs and provider contracts. Check keyboard, screen reader, zoom, weak connectivity and accurate fallback messages. |
-| P2 | Linear face matching, per-resource donor queries, whole-chain verification and large eager bundles can scale poorly. | Measure realistic synthetic datasets, bound queries, benchmark route loading and preserve offline shell coverage after code splitting. |
-| P2 | Legacy controllers, duplicate assets, unused form files and overlapping manifests obscure dependencies. | Trace imports and runtime paths, compare asset checksums and verify clean installs and enrollment before removal. |
+| P2 | Linear face matching, per-resource donor queries, whole-chain verification and large precached map bundles can scale poorly. | Measure realistic synthetic datasets, bound queries, benchmark route loading and preserve offline shell coverage after code splitting. |
+| P2 | Legacy controllers, duplicate assets, overlapping manifests obscure dependencies. | Trace imports and runtime paths, compare asset checksums and verify clean installs and enrollment before removal. |
 
 ## Delivery plan
 
