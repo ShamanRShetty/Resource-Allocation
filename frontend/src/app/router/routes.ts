@@ -12,6 +12,7 @@ const managers: Role[] = ['ngo', 'admin'];
 const tracking = lazy(() => import('@/features/logistics/LiveTracking'));
 
 export const routes: Destination[] = [
+  { path: '/operations', label: 'Operations', roles: staff, page: lazy(() => import('@/features/operations/Operations')) },
   { path: '/', page: lazy(() => import('@/features/analytics/Home')) },
   { path: '/login', page: lazy(() => import('@/features/authentication/Login')) },
   {

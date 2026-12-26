@@ -1,6 +1,10 @@
 # ResilienceHub repository audit
 
-Phase 2 on resiliencehub-local-testing, following the Phase 0 audit of f9f6c0c. This is a source review plus [baseline checks](PROGRESS.md), without inspection of deployed infrastructure or user records. See [77 HTTP operations](API_REFERENCE.md), [nine database models](DATABASE_SCHEMA.md) and [prioritized debt](IMPLEMENTATION_ROADMAP.md).
+Phase 3 on resiliencehub-local-testing, following the Phase 0 audit of f9f6c0c. This is a source review plus [baseline checks](PROGRESS.md), without inspection of deployed infrastructure or user records. See [HTTP operations](API_REFERENCE.md), [database models](DATABASE_SCHEMA.md) and [prioritized debt](IMPLEMENTATION_ROADMAP.md).
+
+## Phase 3 response workspace
+
+The Operations page at /operations uses scoped React Query keys and an explicit disaster and organization selector. The operations router checks JWT identity, current membership, role and parent status. Each write runs in a transaction. Parent revision increments serialize writes against closure, suspension and membership changes. Shared parents may become a contention point. The scoped module uses separate collections, adapting the Beneficiary and Resource schemas. Existing routes, background tasks and offline replay still target the original global datasets. The original inventory below describes that legacy path.
 
 ## Runtime and ownership
 

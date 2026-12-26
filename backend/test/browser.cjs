@@ -132,6 +132,46 @@ const dbName = 'relief_ui_' + crypto.randomUUID();
       assert.equal(await page.getByText(/Unable to load this page/).count(), 0, path);
       console.log(path, (await page.locator('main').innerText()).slice(0, 70));
     }
+    await page.goto(base + '/operations');
+    const add = async (values, choices) => {
+      await page.getByRole('button', { name: 'Add record' }).click();
+      for (const [name, value] of Object.entries(values))
+        await page.fill('form input[name=' + name + ']', value);
+      for (const [name, value] of Object.entries(choices))
+        await page.selectOption('form select[name=' + name + ']', value);
+      await page.getByRole('button', { name: 'Create record' }).click();
+      await page.locator('form').waitFor({ state: 'hidden' });
+    };
+    const point = { longitude: '76', latitude: '10' };
+    await add(
+      { ...point, name: 'Storm', type: 'Cyclone', startDate: '2026-01-01' },
+      { severity: 'high', phase: 'Response' }
+    );
+    await page.getByRole('button', { name: 'Organizations', exact: true }).click();
+    await add(
+      { ...point, name: 'Relief team', type: 'NGO', contact: 'Office' },
+      { verificationStatus: 'verified' }
+    );
+    await page.getByRole('button', { name: 'Memberships' }).click();
+    await add(
+      {},
+      {
+        organization: { index: 1 },
+        disaster: { index: 1 },
+        user: { index: 1 },
+        role: 'manager',
+        access: 'write'
+      }
+    );
+    await page.getByLabel('Disaster and organization').selectOption({ index: 1 });
+    await add(
+      { ...point, name: 'North camp', capacity: '20', occupancy: '5', contact: 'Office' },
+      { status: 'open' }
+    );
+    await page.getByText('North camp').waitFor();
+    await page.getByRole('button', { name: 'Warehouses' }).click();
+    await add({ ...point, name: 'Central depot' }, { manager: { index: 1 }, status: 'open' });
+    await page.getByText('Central depot').waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

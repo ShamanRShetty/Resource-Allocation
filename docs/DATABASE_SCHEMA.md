@@ -1,4 +1,34 @@
-# MongoDB schema after Phase 1
+# MongoDB schema after Phase 3
+
+## Scoped operations
+
+The operations module shares User identities with the original application. It uses separate collections so existing global aggregations, biometric searches, offline replay and public reporting cannot read new operational records. Legacy endpoints retain their original access rules. Selecting a response affects Operations only. Keep historical data in a trusted single-tenant environment until ownership is reviewed. Do not onboard mutually untrusted organizations into an installation containing accessible legacy records.
+
+| Collection | Relationships and constraints |
+|---|---|
+| disasters | Affected area represented by a GeoJSON reference point. Phase determines planned, active or closed status. End cannot precede start. |
+| organizations | Unique active name, verification state, contact and point. Only verified organizations participate. |
+| memberships | Unique active user per organization and disaster. Role controls sensitive data access. Access controls writes. |
+| reliefcamps | Unique active name per pair, point, facilities and reported occupancy bounded by capacity. Occupancy is manually reported. |
+| households | Adapted Beneficiary schema with unique active householdId per pair, optional camp, family size, dependents, registeredBy, verification and vulnerability score. The API exposes only approved fields. |
+| householdmembers | Household reference, name, age, relationship and individual needs. Manager access only. |
+| needsassessments | Dated household requirements. Manager access only. |
+| warehouses | Unique active name per pair, point, manager User and status. Revocation or demotion closes affected warehouses while retaining the historical manager ID. |
+| scopedresources | Adapted Resource schema with warehouse and addedBy. Kept separate from legacy reservations. |
+| stockmovements | Resource, source and destination warehouses, quantity, type, timestamp and responsible user. Transfer reports do not change balances. |
+| recoverycases | Household, assistance, milestones and status. The scope organization is the assignee. Manager access only. |
+
+All except disasters and organizations include organization and disaster ObjectId references. Active lists use compound indexes on scope, archivedAt and creation time. Unique indexes exclude archived rows. Lookup indexes cover camp, household, warehouse and resource references. Points use longitude then latitude in degrees with 2dsphere indexes. Disaster area is a point, not a boundary polygon. See backend/src/modules/operations/models.js and validation.js for storage and API rules. Verify indexes on deployment.
+
+## Version 3 migration runbook
+
+1. Freeze writes and identify the intended database independently. Take an encrypted point-in-time snapshot including indexes and the ledger. Restore into an isolated replica set first. Compare collection counts, sampled relationships and ledger verification before proceeding.
+2. Supply MIGRATION_URI through a secret manager and set MIGRATION_DATABASE explicitly to the restored database name. From repository root run `node backend/scripts/migrate-v3.js --dry-run`. No argument also means dry-run. Review the per-collection total, pending, skipped and modified counts. Keep the JSON report with the backup. Verify the destination and obtain operator approval before applying elsewhere.
+3. Run `CONFIRM_MIGRATION="$MIGRATION_DATABASE" node backend/scripts/migrate-v3.js --apply` only on an approved target. This adds legacyScope version 3 with unassigned state and null organization and disaster to unmarked beneficiaries, resources, aidlogs, losses, recoveryprograms, deliverytrackings and syncqueues without existing scope fields. Missing beneficiary householdId becomes legacy- followed by its original ID. Users, ledger, biometric data and previous identifiers remain unchanged. No deletion, ownership inference, live imports or new grants occur.
+4. Rerun dry-run. Expect zero pending with writes paused. Compare totals and ledger results. Updates are atomic per document. If interrupted, review the new report and resume with the same command. New legacy writes after cutover may need another run. Assigning data to actual responses needs a separate reviewed ownership mapping.
+5. For application rollback, stop writes and redeploy the prior version. It ignores the additive metadata. For data rollback, restore the verified backup to a separate database and reconcile any later changes before switching the connection. Retain the original database and new scoped collections. Never drop or overwrite live collections to roll back.
+
+## Original nine models
 
 This inventory comes from the nine Mongoose schemas now owned by backend/src/modules/*/*.model.js, without querying user data. The original backend/models imports re-export the same constructors. Phase 1 retained the collection names, paths, validation constraints and indexes documented at f9f6c0c. Paths omit implicit IDs and version keys. Constraints show required flags, string enums and direct references. Consult model validators and middleware for defaults, ranges and derived values. Index declarations do not establish which indexes exist in a deployed database. References require application-level integrity checks.
 

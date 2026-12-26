@@ -125,3 +125,29 @@ Upload accepts 1–100 entries. Example envelope with a synthetic registration f
 ```
 
 Other types are aid_log and loss with the corresponding write payload. Results contain success (offlineId and createdId), duplicates (offlineId and existingId) and failed (offlineId and error). Acknowledge only matching successes or duplicates. Retry unchanged operations with the original ID. Status counts registrations and aid only. The admin process, pending and retry-failed endpoints are compatibility responses and cannot recover a device queue.
+
+## Phase 3 operations
+
+All routes below require an active staff JWT. Responses are marked no-store. The scope is explicit per request and does not change the existing endpoints above.
+
+- GET `/api/operations/contexts` lists the caller's active memberships with populated disaster and verified organization. Use their nested _id values to select a response. An administrator manages catalogs but also needs a membership to access operational data.
+- GET `/api/operations/managers?organization=<id>&disaster=<id>` returns active warehouse manager choices (ID and name) for that pair.
+- For each entity below, GET and POST `/api/operations/<entity>` list active records and create one. GET, PATCH and DELETE `/api/operations/<entity>/<id>` read, partially update and archive one. DELETE retains history and rejects active dependencies. Revoking a manager closes their warehouses.
+- The first three entities require global admin. Every other entity requires both query parameters, e.g. `/api/operations/camps?organization=<id>&disaster=<id>`. The server checks the exact pair and all referenced records. Supply no scope in operational bodies. Closed responses are read-only. Only write memberships may mutate. Observers require read access. Here manager means a membership role within this pair.
+- Successful reads return an array or object. Writes return _id and archived, with HTTP 201 on creation and 200 otherwise. Validation returns 400, missing credentials 401, denied membership 403, unavailable or foreign IDs 404, duplicates and lifecycle conflicts 409. Writes require MongoDB transactions.
+
+| Entity | POST fields and rules |
+|---|---|
+| disasters | name, type, optional description, severity (low/moderate/high/critical), area, startDate, optional endDate, phase (Preparedness/Response/Stabilization/Recovery/Closed). Status is derived. |
+| organizations | name, type, contact, location, verificationStatus (pending/verified/suspended) |
+| memberships | user, organization, disaster, role (manager/worker/observer), access (read/write). Only role and access can be patched. |
+| camps | name, location, capacity, occupancy, facilities (list), contact, status (open/full/closed) |
+| households | householdId, name, familySize, dependents, location, optional camp, verified and vulnerabilityScore (0–100) |
+| members | Manager only. household, name, age, relationship, needs (list) |
+| assessments | Manager only. household, assessmentDate, food, water, shelter (nonnegative counts), medical and other (lists) |
+| warehouses | name, location, manager (eligible user ID), status (open/closed) |
+| resources | warehouse, name, type (Resource category), quantity, unit |
+| movements | resource, positive quantity, movementType (transfer/return), source (resource warehouse), destination (different warehouse), timestamp. Responsible user comes from the session. Records movement reports only. |
+| cases | Manager only. household, assistance and milestones (lists), status (open/in_progress/resolved). Assigned to selected organization. |
+
+References are 24-character hexadecimal IDs. Dates accept YYYY-MM-DD or ISO UTC timestamps. Lists contain strings. Location and area use GeoJSON, for example `{"type":"Point","coordinates":[76,10]}`. Unknown fields are rejected. See [schema and migration](DATABASE_SCHEMA.md).

@@ -1,5 +1,22 @@
 # ResilienceHub progress
 
+## Phase 3 · disaster and organization management
+
+Branch `resiliencehub-local-testing`, starting from c8a68df. Added eleven scoped and catalog models including adapted household and resource schemas, GeoJSON indexes, membership checks, validated references, archive APIs and five response phases. See [schema and migration runbook](DATABASE_SCHEMA.md) and [operations endpoints](API_REFERENCE.md#phase-3-operations).
+
+Open Operations from the staff menu. As admin, create a disaster, verify an organization and grant an active staff member a membership. Choose the pair to manage camps and warehouses. Warehouse assignment requires an active manager. Detailed household, member, assessment, resource, movement and recovery case operations are API-only.
+
+### Checks
+
+- Frontend lint, frontend and backend typechecks and production build passed. Existing compatibility-data, Zod annotation and large map chunk warnings remain.
+- npm test passed 17/17. The isolated operations test created two disasters, two organizations and three camps. It checked pair isolation, private records, unauthorized and revoked access, warehouse closure, foreign references, duplicate names, location bounds, closure and dry-run/apply/reapply using synthetic data.
+- The local MongoDB container stopped during a browser run. After restart, node backend/test/browser.cjs passed against the same production build, including existing offline workflows and creation of a disaster, organization, membership, camp and warehouse. The interrupted run may have left an isolated relief_ui_ test database.
+- No automatic migration or remote data change. The version 3 script marks uncertain legacy ownership unassigned. No live user dataset was inspected.
+
+### Rollout limits
+
+Keep legacy data within its existing trust boundary. Role-based legacy screens, statistics and queues remain global and do not switch with Operations. Review historical ownership and extend scope through those APIs, offline storage and replay before a shared rollout. Movement reports do not post stock balances. Add inventory reconciliation, pagination and load tests before scale-up. A production backup restore drill remains outstanding.
+
 ## Phase 2 · frontend modularization
 
 Starting from a3c0b4f on `resiliencehub-local-testing`, migrated the 13 pages into ten features without a visual redesign. Existing paths and role rules share a typed route registry. App providers handle session changes, connectivity, query cache and sync. Lazy pages share loading and error handling. Charts, layout controls, forms and empty states now have reusable homes.
