@@ -19,7 +19,9 @@ const Login = () => {
     loading,
     error,
     handleSubmit,
-    quickLogin
+    quickLogin,
+    code,
+    setCode
   } = useLogin();
   return (
     <div className="min-h-screen flex items-center justify-center login-screen px-4">
@@ -89,7 +91,23 @@ const Login = () => {
               </div>
             </div>
 
-            {/* Submit Button */}
+            <label className="label">
+              Authenticator code (if enabled)
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                className="input"
+              />
+            </label>
+            {new URLSearchParams(location.search).has('expired') && (
+              <p role="status">Session expired. Sign in to resume.</p>
+            )}
+            <a href="/redeem" className="underline">
+              Accept invitation or reset password
+            </a>
             <button
               type="submit"
               disabled={loading}
@@ -109,39 +127,14 @@ const Login = () => {
             </button>
           </form>
 
-          {import.meta.env.VITE_DEMO === 'true' && (
-            <div className="mt-6 pt-6 border-t border-gray-200">
-              <p className="text-sm text-gray-500 text-center mb-3">Quick Login (Test Accounts)</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => quickLogin('admin@test.com', 'admin123')}
-                  className="px-3 py-2 text-xs bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
-                >
-                  Admin
+          {import.meta.env.VITE_DEMO === 'true' && ['localhost', '127.0.0.1'].includes(location.hostname) && (
+            <div className="mt-6">
+              Local demo{' '}
+              {['admin', 'field', 'ngo', 'donor'].map((name) => (
+                <button key={name} className="p-2 underline" onClick={() => quickLogin(name)}>
+                  {name}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => quickLogin('field@test.com', 'field123')}
-                  className="px-3 py-2 text-xs bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
-                >
-                  Field Worker
-                </button>
-                <button
-                  type="button"
-                  onClick={() => quickLogin('ngo@test.com', 'ngo123')}
-                  className="px-3 py-2 text-xs bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
-                >
-                  NGO Manager
-                </button>
-                <button
-                  type="button"
-                  onClick={() => quickLogin('donor@test.com', 'donor123')}
-                  className="px-3 py-2 text-xs bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
-                >
-                  Donor
-                </button>
-              </div>
+              ))}
             </div>
           )}
         </div>

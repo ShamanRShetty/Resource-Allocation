@@ -24,8 +24,10 @@ import { syncAPI } from '@/services/api';
 
 export function ownerId() {
   const user = getStoredAuth()?.user;
-  return user?.id || user?._id;
+  return user?.scopedOnly ? undefined : user?.id || user?._id;
 }
+
+const owned = record => record && record.owner && record.owner === ownerId() && (record.scope===undefined||record.scope==='legacy') && !record.organization && !record.disaster;
 
 const DB_NAME = 'ResilienceHubDB';
 const DB_VERSION = 3;
@@ -81,12 +83,11 @@ const openDatabase = () =>
  */
 export const saveToOfflineQueue = async (item) => {
   try {
+    const owner=ownerId();
     const db = await openDatabase();
-
-    const owner = ownerId();
     if (!owner) throw new Error('Sign in before saving field records');
     const record = {
-      owner,
+      owner,scope:'legacy',
       offlineId: item.offlineId || item.data?.offlineId || generateOfflineId(),
       // support both naming conventions
       recordType: item.recordType || (item.type === 'beneficiary_registration' ? 'beneficiary' : item.recordType) || undefined,
@@ -132,7 +133,7 @@ export const getOfflineQueue = async (unSyncedOnly = false) => {
       const req = store.getAll();
 
       req.onsuccess = () => {
-        let results = (req.result || []).filter(record => record.owner && record.owner === ownerId());
+        let results = (req.result || []).filter(owned);
         if (unSyncedOnly) results = results.filter((r) => !r.synced && (r.status === 'pending' || r.status === undefined));
         resolve(results);
       };
@@ -158,7 +159,7 @@ export const markAsSynced = async (identifier) => {
       const store = tx.objectStore(STORE_NAME);
 
       const handleUpdate = (record) => {
-        if (!record) return reject(new Error('Record not found'));
+        if (!owned(record)) return reject(new Error('Record not found'));
         record.synced = true;
         record.status = 'synced';
         record.syncedAt = new Date().toISOString();
@@ -196,22 +197,13 @@ export const deleteFromOfflineQueue = async (identifier) => {
       const tx = db.transaction([STORE_NAME], 'readwrite');
       const store = tx.objectStore(STORE_NAME);
 
-      if (typeof identifier === 'number') {
-        const req = store.delete(identifier);
-        req.onsuccess = () => resolve(true);
-        req.onerror = () => reject(req.error);
-      } else {
-        // find by offlineId, then delete by id
-        const idx = store.index('offlineId');
-        const getReq = idx.get(identifier);
-        getReq.onsuccess = () => {
-          const rec = getReq.result;
-          if (!rec) return resolve(false);
-          const delReq = store.delete(rec.id);
-          delReq.onsuccess = () => resolve(true);
-          delReq.onerror = () => reject(delReq.error);
-        };
-        getReq.onerror = () => reject(getReq.error);
+      const read=typeof identifier==='number'?store.get(identifier):store.index('offlineId').get(identifier)
+      read.onerror=()=>reject(read.error)
+      read.onsuccess=()=>{
+        if(!owned(read.result))return resolve(false)
+        store.delete(read.result.id)
+        tx.oncomplete=()=>resolve(true)
+        tx.onabort=()=>reject(tx.error)
       }
     });
   } catch (err) {
@@ -235,7 +227,7 @@ export const clearSyncedItems = async () => {
         const all = req.result || [];
         let deleted = 0;
         all.forEach((r) => {
-          if (r.synced) {
+          if (owned(r) && r.synced) {
             store.delete(r.id);
             deleted++;
           }
@@ -250,27 +242,7 @@ export const clearSyncedItems = async () => {
   }
 };
 
-/**
- * Clear all data (for testing) - deletes entire store contents
- */
-export const clearAllData = async () => {
-  try {
-    const db = await openDatabase();
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction([STORE_NAME], 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.clear();
-      req.onsuccess = () => {
-        console.log('[IndexedDB] All data cleared');
-        resolve(true);
-      };
-      req.onerror = () => reject(req.error);
-    });
-  } catch (err) {
-    console.error('[IndexedDB] clearAllData failed', err);
-    throw err;
-  }
-};
+export const clearAllData = () => clearOfflineQueue();
 
 /* ---------------------------
    High-level sync function
@@ -289,7 +261,7 @@ async function uploadQueue() {
   let count = 0;
   for (const record of queue) {
     if (record.owner !== ownerId()) break;
-    const { data } = await syncAPI.upload([record], getDeviceId());
+    const { data } = await syncAPI.upload([{...record,scope:'legacy'}], getDeviceId());
     const { success, duplicates, failed } = data.results;
     if ([...success, ...duplicates].some(item => item.offlineId === record.offlineId)) {
       await deleteFromOfflineQueue(record.id);
@@ -376,26 +348,9 @@ export const getAllPendingRecords = async () => {
   return await getOfflineQueue(true);
 };
 export async function clearOfflineQueue() {
-  try {
-    const db = await openDatabase(); // uses ResilienceHubDB
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction([STORE_NAME], 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.clear();
-
-      req.onsuccess = () => {
-        console.log('[IndexedDB] offlineQueue cleared');
-        resolve(true);
-      };
-      req.onerror = () => reject(req.error);
-    });
-  } catch (err) {
-    console.error('[IndexedDB] clearOfflineQueue failed', err);
-    throw err;
-  }
+  for(const row of await getOfflineQueue(false))await deleteFromOfflineQueue(row.id)
+  return true
 }
-
-
 
 export const getSyncQueueStatus = async () => {
   // returns counts similar to your previous main file

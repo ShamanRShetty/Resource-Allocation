@@ -4,7 +4,7 @@ set -euo pipefail
 if docker container inspect relief-rs >/dev/null 2>&1; then
   docker start relief-rs >/dev/null
 else
-  docker run -d --name relief-rs --hostname relief-rs -v relief-rs-data:/data/db \
+  docker run -d --ulimit nofile=8192:16384 --name relief-rs --hostname relief-rs -v relief-rs-data:/data/db \
     -p 127.0.0.1:27018:27018 mongo:8.0.12 --replSet rs0 --port 27018
 fi
 for attempt in {1..30}; do

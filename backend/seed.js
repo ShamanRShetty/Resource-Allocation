@@ -44,10 +44,10 @@ const warehouseCoordinates = [85.8245, 20.2961]; // Biju Patnaik International A
 const createUsers = async () => {
   console.log('Creating test users...');
   const users = [
-    { name: 'Admin User', email: 'admin@test.com', password: 'admin123', role: 'admin', phone: '+919876543210', organization: 'Odisha Disaster Response HQ' },
-    { name: 'Field Worker', email: 'field@test.com', password: 'field123', role: 'field_worker', phone: '+919876543211', organization: 'Relief Team Odisha' },
-    { name: 'NGO Manager', email: 'ngo@test.com', password: 'ngo123', role: 'ngo', phone: '+919876543212', organization: 'Odisha Relief Network' },
-    { name: 'Donor User', email: 'donor@test.com', password: 'donor123', role: 'donor', phone: '+919876543213', organization: 'India Cares Foundation' }
+    { name: 'Admin User', email: 'admin@test.com', password: require('node:crypto').randomUUID(), role: 'admin', phone: '+919876543210', organization: 'Odisha Disaster Response HQ' },
+    { name: 'Field Worker', email: 'field@test.com', password: require('node:crypto').randomUUID(), role: 'field_worker', phone: '+919876543211', organization: 'Relief Team Odisha' },
+    { name: 'NGO Manager', email: 'ngo@test.com', password: require('node:crypto').randomUUID(), role: 'ngo', phone: '+919876543212', organization: 'Odisha Relief Network' },
+    { name: 'Donor User', email: 'donor@test.com', password: require('node:crypto').randomUUID(), role: 'donor', phone: '+919876543213', organization: 'India Cares Foundation' }
   ];
   const createdUsers = await User.create(users);
   console.log(`Created ${createdUsers.length} users`);

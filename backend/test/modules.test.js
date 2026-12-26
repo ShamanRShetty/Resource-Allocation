@@ -110,7 +110,7 @@ test('feature modules share transactions, authorization and replay receipts', as
 
   const record = { recordType: 'beneficiary', offlineId: randomUUID(), data: { name: 'Example Household' } };
   const post = (path, body, status = 201) => call(path, status, { token, body });
-  const sync = async (records) => (await post('sync/upload', { records }, 200)).results;
+  const sync = async (records) => (await post('sync/upload', { records:records.map(r=>r&&({...r,owner:operator.id,scope:'legacy'})) }, 200)).results;
   await t.test('registration rejects malformed identifiers and face captures before writing', async () => {
     await post('beneficiaries', { name: 'Invalid', nationalId: {} }, 400);
     await post('beneficiaries', { name: 'Invalid', biometric: { faceImageData: 'invalid' } }, 400);
@@ -137,7 +137,7 @@ test('feature modules share transactions, authorization and replay receipts', as
     const other = await User.create({ ...account, email: 'other@example.invalid', role: 'field_worker' });
     const replay = await call('sync/upload', 200, {
       token: other.getSignedJwtToken(),
-      body: { records: [record] }
+      body: { records: [{...record,owner:operator.id,scope:'legacy'}] }
     });
     assert.equal(replay.results.duplicates.length, 0);
     assert.equal(replay.results.failed.length, 1);

@@ -63,7 +63,7 @@ test('scoped operations, membership, isolation and migration', async (t) => {
   const ax = scope(a, x),
     bx = scope(b, x),
     ay = scope(a, y);
-  await grant(a, x);
+  const firstGrant = await grant(a, x);
   await grant(b, x);
   await grant(a, y);
   const permission = await grant(a, x, worker.id, 'observer', 'read');
@@ -91,6 +91,27 @@ test('scoped operations, membership, isolation and migration', async (t) => {
   }
   await call('camps' + ax, camp, 403, 'POST', wt);
   await get('members' + ax, 403, wt);
+  const queued = {
+    operationId: randomUUID(),
+    owner: admin.id,
+    membership: firstGrant._id,
+    kind: 'camps',
+    data: { ...camp, name: 'Queued camp' }
+  };
+  await call('replay' + ax, queued, 403, 'POST', wt);
+  await call('replay' + bx, queued, 404);
+  const accepted = await call('replay' + ax, queued, 200);
+  const retry = await call('replay' + ax, queued, 200);
+  assert.equal(retry._id, accepted._id);
+  assert.equal(retry.duplicate, true);
+  await call('replay' + ax, { ...queued, data: { ...queued.data, name: 'Changed' } }, 409);
+  await call('memberships/' + permission._id, { role: 'volunteer', access: 'write' }, 400, 'PATCH');
+  await call('memberships/' + permission._id, { role: 'volunteer' }, 200, 'PATCH');
+  await get('households' + ax, 403, wt);
+  await call('memberships/' + permission._id, { role: 'warehouse_manager', access: 'write' }, 200, 'PATCH');
+  await get('households' + ax, 403, wt);
+  await get('warehouses' + ax, 200, wt);
+  await call('memberships/' + permission._id, { role: 'auditor', access: 'read' }, 200, 'PATCH');
   await get('organizations', 403, wt);
   const family = {
     name: 'Family',

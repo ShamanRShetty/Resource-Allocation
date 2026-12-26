@@ -19,8 +19,6 @@ const Dashboard = () => {
   const {
     user,
     isOnline,
-    creatingAccount,
-    staffMessage,
     syncStatus,
     loading,
     loadDashboardData,
@@ -28,8 +26,7 @@ const Dashboard = () => {
     aidStats,
     inventory,
     error,
-    loadSyncStatus,
-    createStaff
+    loadSyncStatus
   } = useDashboardView();
   // Prepare chart data
   const districtData =
@@ -102,44 +99,9 @@ const Dashboard = () => {
       </div>
 
       {user.role === 'admin' && (
-        <details className="bg-white border border-[var(--line)] rounded-2xl p-5 mb-6 shadow-sm">
-          <summary className="text-sm font-medium text-[var(--ink)] cursor-pointer">
-            Create a team or donor account
-          </summary>
-          <form className="flex flex-wrap gap-3 mt-4" onSubmit={createStaff}>
-            <input required className="input flex-1 min-w-[160px]" name="name" placeholder="Full name" />
-            <input
-              required
-              className="input flex-1 min-w-[180px]"
-              name="email"
-              type="email"
-              placeholder="Email address"
-            />
-            <input
-              required
-              className="input flex-1 min-w-[160px]"
-              name="password"
-              type="password"
-              minLength="12"
-              autoComplete="new-password"
-              placeholder="Initial password"
-            />
-            <select name="role" className="input" aria-label="Account role">
-              <option value="field_worker">Field worker</option>
-              <option value="ngo">NGO</option>
-              <option value="donor">Donor</option>
-              <option value="admin">Administrator</option>
-            </select>
-            <button disabled={!isOnline || creatingAccount} className="btn-primary min-h-[44px]">
-              Create account
-            </button>
-          </form>
-          {staffMessage && (
-            <p role="status" className="text-sm text-[var(--ink-subtle)] mt-3">
-              {staffMessage}
-            </p>
-          )}
-        </details>
+        <a href="/access" className="underline">
+          Invite users and manage access
+        </a>
       )}
 
       {/* Offline warning */}

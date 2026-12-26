@@ -47,9 +47,12 @@ test('field registration, recovery, inventory, retry and audit', async (t) => {
     role: 'field_worker'
   };
   await call('auth/signup', account, 400);
-  const worker = (await call('auth/staff', account)).token;
+  const scopedStaff=await call('auth/staff', account)
+  await call('beneficiaries', undefined,403,'GET',scopedStaff.token)
+  const legacyWorker=await User.create({...account,email:'existing@example.invalid'})
+  const worker=legacyWorker.getSignedJwtToken();
   const sync = (records) =>
-    call('sync/upload', { records }, 200, 'POST', worker).then((data) => data.results);
+    call('sync/upload', { records:records.map(r=>({...r,owner:legacyWorker.id,scope:'legacy'})) }, 200, 'POST', worker).then((data) => data.results);
   const registration = {
     offlineId: randomUUID(),
     recordType: 'beneficiary',

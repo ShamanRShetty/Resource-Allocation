@@ -9,10 +9,36 @@ type Destination = {
 };
 const staff: Role[] = ['field_worker', 'ngo', 'admin'];
 const managers: Role[] = ['ngo', 'admin'];
+const responders: Role[] = [
+  ...staff,
+  'disaster_admin',
+  'ngo_coordinator',
+  'warehouse_manager',
+  'volunteer',
+  'auditor'
+];
 const tracking = lazy(() => import('@/features/logistics/LiveTracking'));
 
 export const routes: Destination[] = [
-  { path: '/operations', label: 'Operations', roles: staff, page: lazy(() => import('@/features/operations/Operations')) },
+  {
+    path: '/operations',
+    label: 'Operations',
+    roles: responders,
+    page: lazy(() => import('@/features/operations/Operations'))
+  },
+  {
+    path: '/account',
+    label: 'My account',
+    roles: [...responders, 'donor'],
+    page: lazy(() => import('@/features/authentication/Account'))
+  },
+  {
+    path: '/access',
+    label: 'Manage access',
+    roles: ['admin'],
+    page: lazy(() => import('@/features/authentication/Access'))
+  },
+  { path: '/redeem', page: lazy(() => import('@/features/authentication/Redeem')) },
   { path: '/', page: lazy(() => import('@/features/analytics/Home')) },
   { path: '/login', page: lazy(() => import('@/features/authentication/Login')) },
   {
@@ -79,6 +105,7 @@ export const routes: Destination[] = [
   { path: '/track/:trackingId', page: tracking }
 ];
 
-export function canAccess(route: Destination, role: Role) {
+export function canAccess(route: Destination, role: Role, scoped = false) {
+  if (scoped && route.roles && !['/operations', '/account'].includes(route.path)) return false;
   return !route.roles || route.roles.includes(role);
 }

@@ -4,7 +4,7 @@ const { fields, id, parse } = require('./validation');
 const { reject } = require('../../shared/errors');
 const User = require('../auth/User.model');
 const catalog = ['disasters', 'organizations', 'memberships'];
-const sensitive = ['members', 'assessments', 'cases'];
+const { grants, managers: managerRoles, platform } = require('../auth/permissions');
 const active = { archivedAt: null };
 const relations = {
   households: { camp: 'camps' },
@@ -33,14 +33,16 @@ async function contexts({ user }) {
     .find({ ...active, user: user.id })
     .populate('disaster', 'name phase archivedAt')
     .populate('organization', 'name verificationStatus archivedAt');
-  return rows.filter(
-    (r) =>
-      r.disaster &&
-      r.organization &&
-      !r.disaster.archivedAt &&
-      !r.organization.archivedAt &&
-      r.organization.verificationStatus === 'verified'
-  );
+  return rows
+    .filter(
+      (r) =>
+        r.disaster &&
+        r.organization &&
+        !r.disaster.archivedAt &&
+        !r.organization.archivedAt &&
+        r.organization.verificationStatus === 'verified'
+    )
+    .map((r) => ({ ...r.toObject(), permissions: grants(r) }));
 }
 // Serialize mutations with lifecycle and membership changes on the same parents.
 async function parents(scope, session) {
@@ -52,7 +54,7 @@ async function parents(scope, session) {
 async function authorize(kind, user, query, session) {
   if (!Object.hasOwn(models, kind)) reject(404, 'Unknown entity');
   if (catalog.includes(kind)) {
-    if (user.role !== 'admin') reject(403, 'Administrator required');
+    if (!platform(user.role, 'catalog')) reject(403, 'Administrator required');
     return {};
   }
   const scope = { disaster: valid(query.disaster), organization: valid(query.organization) };
@@ -60,15 +62,13 @@ async function authorize(kind, user, query, session) {
     .findOne({ ...active, ...scope, user: user.id })
     .session(session);
   if (!membership) reject(403, 'Membership required');
-  if (sensitive.includes(kind) && membership.role !== 'manager') reject(403, 'Manager required');
-  if (session && (membership.access !== 'write' || membership.role === 'observer'))
-    reject(403, 'Write access required');
+  if (!grants(membership)[session ? 'write' : 'read'].includes(kind)) reject(403, 'Write access required');
   await parents(scope, session);
   return scope;
 }
 async function managers({ user, query }) {
   const scope = await authorize('warehouses', user, query, null);
-  const ids = await models.memberships.distinct('user', { ...scope, ...active, role: 'manager' });
+  const ids = await models.memberships.distinct('user', { ...scope, ...active, role: { $in: managerRoles } });
   return User.find({ _id: { $in: ids }, isActive: true, role: { $ne: 'donor' } })
     .select('name')
     .sort({ name: 1 });
@@ -102,10 +102,11 @@ async function check(kind, row, scope, session, user) {
   if (kind === 'memberships') {
     if (!(await User.exists({ _id: row.user, isActive: true, role: { $ne: 'donor' } }).session(session)))
       reject(400, 'Active staff required');
-    if (row.role === 'observer' && row.access !== 'read') reject(400, 'Observers require read access');
+    if (!grants({ role: row.role, access: 'write' }).write.length && row.access !== 'read')
+      reject(400, 'Observers require read access');
   }
   if (kind === 'warehouses') {
-    await requireRecord('memberships', { ...scope, user: row.manager, role: 'manager' }, session);
+    await requireRecord('memberships', { ...scope, user: row.manager, role: { $in: managerRoles } }, session);
     if (!(await User.exists({ _id: row.manager, isActive: true, role: { $ne: 'donor' } }).session(session)))
       reject(400, 'Active manager required');
   }
@@ -137,6 +138,37 @@ async function ensureUnused(kind, row, scope, session) {
   for (const child of children)
     if (await child.session(session)) reject(409, 'Reassign or archive dependent records first');
 }
+// A receipt is committed with its create so a lost response cannot duplicate it.
+const Receipt = mongoose.model(
+  'ScopedReceipt',
+  new mongoose.Schema({
+    operationId: { type: String, unique: true },
+    payload: String,
+    owner: String,
+    organization: String,
+    disaster: String,
+    membership: String,
+    kind: String,
+    record: String
+  })
+);
+function fingerprint(data) {
+  return require('node:crypto').createHash('sha256').update(JSON.stringify(data)).digest('hex');
+}
+function replay({ body, user, query }) {
+  const { operationId, owner, membership, kind, data } = body || {};
+  if (owner !== String(user.id) || !['camps', 'warehouses'].includes(kind))
+    reject(403, 'Wrong queue owner or entity');
+  if (typeof operationId !== 'string' || !require('zod').z.uuid().safeParse(operationId).success)
+    reject(400, 'Invalid operation');
+  return change('create', {
+    user,
+    query,
+    params: { kind },
+    body: data,
+    receipt: { owner, operationId, membership: valid(membership), kind }
+  });
+}
 function change(method, input) {
   return mongoose.connection.transaction(async (session) => {
     const {
@@ -148,6 +180,16 @@ function change(method, input) {
     const scope = await authorize(kind, user, query, session);
     const deleting = method === 'delete';
     const data = deleting ? {} : parse(kind, body, !!key);
+    const receipt = input.receipt && { ...input.receipt, ...scope };
+    if (receipt) {
+      await requireRecord('memberships', { ...scope, _id: receipt.membership, user: user.id }, session);
+      const existing = await Receipt.findOne(receipt).session(session);
+      if (existing) {
+        if (existing.payload !== fingerprint(data))
+          reject(409, 'Operation already used with different content');
+        return { _id: existing.record, duplicate: true };
+      }
+    }
     const Model = models[kind];
     const row = key
       ? await requireRecord(kind, { ...scope, _id: valid(key) }, session)
@@ -171,15 +213,23 @@ function change(method, input) {
     }
     // Revocation cannot be blocked by a warehouse. Retain its historical manager
     // and close it until an active manager is assigned.
-    if (kind === 'memberships' && (deleting || (data.role && data.role !== 'manager'))) {
+    if (kind === 'memberships' && (deleting || (data.role && !managerRoles.includes(data.role)))) {
       await models.warehouses.updateMany(
         { ...active, organization: row.organization, disaster: row.disaster, manager: row.user },
         { $set: { status: 'closed' } },
         { session }
       );
     }
+    if (kind === 'memberships')
+      await User.updateOne(
+        { _id: row.user, role: { $nin: ['admin', 'super_admin'] } },
+        { $set: { scopedOnly: true } },
+        { session }
+      );
     await row.save({ session });
+    if (receipt)
+      await new Receipt({ ...receipt, record: row.id, payload: fingerprint(data) }).save({ session });
     return { _id: row.id, archived: deleting };
   });
 }
-module.exports = { contexts, managers, read, change };
+module.exports = { replay, contexts, managers, read, change };

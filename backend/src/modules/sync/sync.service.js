@@ -19,6 +19,8 @@ exports.upload = async ({ body, user }) => {
     const handler = handlers.get(recordType);
     try {
       if (!handler || !isRecord(record)) throw new Error('Invalid offline record');
+      if (record.owner !== String(user.id) || record.scope !== 'legacy')
+        throw new AppError(403, 'Queue owner or scope mismatch');
       const existing = await findReceipt(recordType, offlineId, user.id);
       if (existing) {
         results.duplicates.push({ offlineId, existingId: existing.id });

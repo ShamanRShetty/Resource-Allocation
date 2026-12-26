@@ -3,10 +3,11 @@ const { protect } = require('../../shared/middleware/auth');
 const endpoint = require('../../shared/middleware/endpoint');
 const { contexts, managers, read, change } = require('./service');
 const { AppError } = require('../../shared/errors');
-router.use(protect, (req, res, next) => {
+router.use(require('../auth/security').audit, protect, (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next(req.user.role === 'donor' ? new AppError(403, 'Staff only') : undefined);
 });
+router.post('/replay', endpoint(require('./service').replay, 200));
 router.get('/managers', endpoint(managers, 200));
 router.get('/contexts', endpoint(contexts, 200));
 router.get('/:kind', endpoint(read, 200));

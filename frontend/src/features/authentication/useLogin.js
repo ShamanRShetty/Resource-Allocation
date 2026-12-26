@@ -8,6 +8,7 @@ export function useLogin() {
   const { login } = useAuth();
 
   // Form state
+  const [code, setCode] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -22,12 +23,12 @@ export function useLogin() {
     setLoading(true);
 
     try {
-      const response = await authAPI.login(email, password);
+      const response = await authAPI.login(email, password, code);
 
       if (response.data.success) {
         // Store auth and redirect
         login(response.data.user, response.data.token);
-        navigate('/dashboard');
+        navigate(response.data.user.scopedOnly ? '/operations' : '/dashboard');
       } else {
         setError(response.data.message || 'Login failed');
       }
@@ -39,17 +40,15 @@ export function useLogin() {
   };
 
   // Quick login buttons for testing
-  const quickLogin = async (testEmail, testPassword) => {
-    setEmail(testEmail);
-    setPassword(testPassword);
+  const quickLogin = async (name) => {
     setError('');
     setLoading(true);
 
     try {
-      const response = await authAPI.login(testEmail, testPassword);
+      const response = await authAPI.demo(name);
       if (response.data.success) {
         login(response.data.user, response.data.token);
-        navigate('/dashboard');
+        navigate(response.data.user.scopedOnly ? '/operations' : '/dashboard');
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed');
@@ -68,6 +67,8 @@ export function useLogin() {
     loading,
     error,
     handleSubmit,
-    quickLogin
+    quickLogin,
+    code,
+    setCode
   };
 }

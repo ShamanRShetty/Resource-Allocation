@@ -9,8 +9,8 @@ function Destination({ route }) {
   const { user, isAuthenticated } = useAuth();
   const Page = route.page;
   if (route.roles && !isAuthenticated) return <Navigate to="/login" replace />;
-  if ((route.path === '/login' && isAuthenticated) || !canAccess(route, user?.role)) {
-    const home = user?.role === 'donor' ? '/donor-portal' : '/dashboard';
+  if ((route.path === '/login' && isAuthenticated) || !canAccess(route, user?.role, user?.scopedOnly)) {
+    const home = user?.scopedOnly ? '/operations' : user?.role === 'donor' ? '/donor-portal' : '/dashboard';
     return <Navigate to={home === route.path ? '/' : home} replace />;
   }
   return <Page />;

@@ -28,7 +28,7 @@ api.interceptors.request.use(
   (config) => {
     const auth = getStoredAuth();
     
-    if (auth?.token) {
+    if (auth?.token && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${auth.token}`;
     }
     
@@ -52,13 +52,13 @@ api.interceptors.response.use(
       
       // Unauthorized - token expired or invalid
       if (
-        status === 401 &&
-        error.config?.url !== '/auth/login' &&
+        (status === 401 || (status===403&&error.response?.data?.message?.includes('deactivated'))) &&
+        !['/auth/login','/auth/change-password','/auth/redeem'].includes(error.config?.url) && !error.config?.url?.startsWith('/auth/mfa/') &&
         error.config?.headers?.Authorization === 'Bearer ' + getStoredAuth()?.token
       ) {
         console.log('[API] Unauthorized - clearing auth');
         clearAuth();
-        window.location.href = '/login';
+        window.location.replace('/login?expired=1');
       }
       
       // Forbidden
@@ -83,8 +83,9 @@ api.interceptors.response.use(
 
 export const authAPI = {
   createStaff: data => api.post('/auth/staff',data),
-  login: (email, password) => 
-    api.post('/auth/login', { email, password }),
+  login: (email,password,code) => api.post('/auth/login',{email,password,code}),
+  demo:name=>api.post('/demo/'+name),
+  logout:token=>api.post('/auth/logout',{}, {headers:{Authorization:'Bearer '+token},timeout:4000}),
   
   signup: (userData) => 
     api.post('/auth/signup', userData),

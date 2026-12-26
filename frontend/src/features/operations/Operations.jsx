@@ -1,3 +1,4 @@
+import { roles } from '../authentication/roles';
 import { useState } from 'react';
 import { useAuth } from '@/app/providers/authContext';
 import { useOperations } from './useOperations';
@@ -23,7 +24,7 @@ const fields = {
     organization: 'ref',
     disaster: 'ref',
     user: 'ref',
-    role: ['manager', 'worker', 'observer'],
+    role: [...roles, 'manager', 'worker', 'observer'],
     access: ['read', 'write']
   },
   camps: {
@@ -113,9 +114,15 @@ function Workspace({ admin }) {
   const [selected, select] = useState('');
   const [kind, setKind] = useState(admin ? 'disasters' : 'camps');
   const [row, edit] = useState(null);
-  const { contexts, context, records, save, options, error } = useOperations(admin, selected, kind);
+  const { contexts, context, records, save, options, error, queued, retry } = useOperations(
+    admin,
+    selected,
+    kind
+  );
   const scoped = ['camps', 'warehouses'].includes(kind);
-  const write = !scoped ? admin : context?.access === 'write' && context.disaster.phase !== 'Closed';
+  const write = !scoped
+    ? admin
+    : context?.permissions.write.includes(kind) && context.disaster.phase !== 'Closed';
   function switchView(next) {
     setKind(next);
     edit(null);
@@ -166,7 +173,9 @@ function Workspace({ admin }) {
       )}
       <div className="flex flex-wrap gap-2">
         {Object.keys(fields)
-          .filter((k) => admin || ['camps', 'warehouses'].includes(k))
+          .filter((k) =>
+            ['camps', 'warehouses'].includes(k) ? context?.permissions.read.includes(k) : admin
+          )
           .map((k) => (
             <button
               className={style}
@@ -179,6 +188,20 @@ function Workspace({ admin }) {
             </button>
           ))}
       </div>
+      {context && (
+        <p>
+          {context.role.replaceAll('_', ' ')} · {context.access} · {context.disaster.name} /{' '}
+          {context.organization.name}
+        </p>
+      )}
+      {queued.data > 0 && (
+        <button disabled={retry.isPending} onClick={() => retry.mutate()} className="btn-primary">
+          Sync {queued.data} pending records for this response
+        </button>
+      )}
+      {retry.isError && (
+        <p role="alert">Replay stopped. Records retained. Check permissions and reconnect.</p>
+      )}
       {message && (
         <p role="alert">
           {message.response?.data?.message || 'Unable to reach operations. Check your connection.'}

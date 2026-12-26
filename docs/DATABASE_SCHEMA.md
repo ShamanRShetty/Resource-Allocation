@@ -1,4 +1,16 @@
-# MongoDB schema after Phase 3
+# MongoDB schema after Phase 4
+
+## Identity and authorization
+
+User identities and existing password hashes remain in users. sessionVersion defaults to zero. scopedOnly separates response accounts from global legacy access. factor and pendingFactor contain authenticated encrypted TOTP material and lastStep tracks replay. These are excluded from normal queries. The operational membership tuple remains authoritative. See [role mappings](SECURITY.md).
+
+| Collection | Contents and indexes |
+|---|---|
+| accounttickets | Unique digest, invitation identity and role or reset user and session version, used timestamp and TTL on expires. Expiry is checked synchronously during transactional redemption. |
+| securityevents | Actor and target IDs when available, action, outcome status and indexed event time. No request bodies or credentials. |
+| scopedreceipts | Unique operationId with owner, membership, disaster, organization, entity, payload fingerprint and resulting record ID. |
+
+
 
 ## Scoped operations
 
@@ -495,7 +507,7 @@ Declared indexes beyond the primary key
 | `name` | String | required |
 | `email` | String | required |
 | `password` | String | required |
-| `role` | String | field_worker, ngo, admin, donor |
+| `role` | String | super_admin, disaster_admin, ngo_coordinator, field_worker, warehouse_manager, volunteer, donor, auditor, admin, ngo |
 | `phone` | String |  |
 | `organization` | String |  |
 | `isActive` | Boolean |  |

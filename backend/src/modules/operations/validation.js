@@ -34,7 +34,7 @@ const fields = {
     organization: id,
     disaster: id,
     user: id,
-    role: z.enum(['manager', 'worker', 'observer']),
+    role: z.enum(['manager', 'worker', 'observer', ...require('../auth/permissions').memberRoles]),
     access: z.enum(['read', 'write'])
   },
   camps: {

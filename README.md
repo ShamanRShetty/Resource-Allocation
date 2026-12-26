@@ -6,6 +6,10 @@ Built by Team HackNet AI.
 
 ---
 
+## Account security
+
+Read the [Phase 4 access and migration guide](docs/SECURITY.md) before deployment. Provide a private random JWT_SECRET of at least 32 characters and a separate MFA_KEY for administrator TOTP. Sign in again after upgrading. Use Manage access to invite or suspend users and Operations to assign response permissions.
+
 ## Run the local demo
 
 Use Node.js 24, npm, Bash, and Docker with Linux containers. Run these commands from the project root on a fresh checkout.
@@ -19,7 +23,7 @@ npm run demo
 
 Open `http://127.0.0.1:5173/login` on the same computer. Use the quick-login buttons to switch between the administrator, field worker, NGO and donor accounts. Sign out before switching. The local server serves the production build so offline reload works. Stop the process with Ctrl+C. The MongoDB container stays available until you run `docker stop relief-rs`.
 
-The demo creates missing accounts in `resilience_demo` on the local replica set at port 27018. It keeps existing records and generates a new signing key each time it starts. Sign in again after restarting. Use synthetic data only. The demo credentials are public and the build is for loopback use only. Build again without `VITE_DEMO` for other environments. Optional sample data is separate. After starting the replica set, `npm --prefix backend run seed` populates only the local `resilience_sample` database on port 27018. It ignores `MONGO_URI` and refuses to overwrite existing data. The demo still uses `resilience_demo`.
+The demo creates missing accounts in `resilience_demo` on the local replica set at port 27018. It keeps existing records and generates a new signing key each time it starts. Sign in again after restarting. Use synthetic data only. Quick login uses a demo-only loopback route. Ordinary password login rejects reserved demo identities. Build again without `VITE_DEMO` for other environments. Optional sample data is separate. After starting the replica set, `npm --prefix backend run seed` populates only the local `resilience_sample` database on port 27018. It ignores `MONGO_URI` and refuses to overwrite existing data. The demo still uses `resilience_demo`.
 
 ## Reset the website's relief data and keep logins
 

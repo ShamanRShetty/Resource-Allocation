@@ -121,26 +121,41 @@ Report with beneficiaryId, type, severity, description, incidentDate, recoveryNe
 Upload accepts 1–100 entries. Example envelope with a synthetic registration follows.
 
 ```json
-{"records":[{"offlineId":"example-42","recordType":"beneficiary","data":{"name":"Sample Household","familySize":3}}]}
+{"records":[{"owner":"<authenticated user ID>","scope":"legacy","offlineId":"example-42","recordType":"beneficiary","data":{"name":"Sample Household","familySize":3}}]}
 ```
 
 Other types are aid_log and loss with the corresponding write payload. Results contain success (offlineId and createdId), duplicates (offlineId and existingId) and failed (offlineId and error). Acknowledge only matching successes or duplicates. Retry unchanged operations with the original ID. Status counts registrations and aid only. The admin process, pending and retry-failed endpoints are compatibility responses and cannot recover a device queue.
 
-## Phase 3 operations
+## Phase 4 authentication and permissions
+
+See the [role migration and access guide](SECURITY.md) for the effective permission matrix. Use Authorization bearer headers. Tokens expire in 15 minutes. Login accepts an additional string code for enrolled accounts. HTTP 401 requires reauthentication for expired or revoked sessions, 403 indicates denied access and 429 indicates rate limiting. Existing global staff APIs reject scoped accounts.
+
+| Method and path under /api | Access and body |
+|---|---|
+| POST /auth/logout | Signed in. Increments session version for sign-out everywhere. |
+| POST /auth/invitations | Super administrator. name, email and canonical role. Returns code and expires once. |
+| POST /auth/users/:id/reset | Super administrator. Active target. Returns a reset code and expiry. |
+| POST /auth/redeem | Public. code and password only. Creates an invited account or changes a password. Sign in separately. |
+| POST /auth/mfa/start | Administrator. Current password. Returns the setup secret for manual enrollment. |
+| POST /auth/mfa/confirm or /auth/mfa/disable | Administrator. password and fresh six-digit code. Sign in again. |
+| GET /auth/events | Super administrator. Latest 100 security events. |
+| POST /operations/replay | Authorized response member. Same organization and disaster query parameters as scoped CRUD. JSON fields owner, membership, operationId (UUID), kind (camps or warehouses) and data. Duplicate acknowledgements return the original _id. A changed payload under the same ID returns 409. |
+
+## Scoped operations
 
 All routes below require an active staff JWT. Responses are marked no-store. The scope is explicit per request and does not change the existing endpoints above.
 
 - GET `/api/operations/contexts` lists the caller's active memberships with populated disaster and verified organization. Use their nested _id values to select a response. An administrator manages catalogs but also needs a membership to access operational data.
 - GET `/api/operations/managers?organization=<id>&disaster=<id>` returns active warehouse manager choices (ID and name) for that pair.
 - For each entity below, GET and POST `/api/operations/<entity>` list active records and create one. GET, PATCH and DELETE `/api/operations/<entity>/<id>` read, partially update and archive one. DELETE retains history and rejects active dependencies. Revoking a manager closes their warehouses.
-- The first three entities require global admin. Every other entity requires both query parameters, e.g. `/api/operations/camps?organization=<id>&disaster=<id>`. The server checks the exact pair and all referenced records. Supply no scope in operational bodies. Closed responses are read-only. Only write memberships may mutate. Observers require read access. Here manager means a membership role within this pair.
+- The first three entities require global admin. Every other entity requires both query parameters, e.g. `/api/operations/camps?organization=<id>&disaster=<id>`. The server checks the exact pair and all referenced records. Supply no scope in operational bodies. Closed responses are read-only. Writes require both write access and the entity permission. Volunteer, auditor and observer grants require read access. Manager-only records below are restricted to disaster_admin, ngo_coordinator or legacy manager in this pair. GET contexts includes permissions.read and permissions.write entity arrays.
 - Successful reads return an array or object. Writes return _id and archived, with HTTP 201 on creation and 200 otherwise. Validation returns 400, missing credentials 401, denied membership 403, unavailable or foreign IDs 404, duplicates and lifecycle conflicts 409. Writes require MongoDB transactions.
 
 | Entity | POST fields and rules |
 |---|---|
 | disasters | name, type, optional description, severity (low/moderate/high/critical), area, startDate, optional endDate, phase (Preparedness/Response/Stabilization/Recovery/Closed). Status is derived. |
 | organizations | name, type, contact, location, verificationStatus (pending/verified/suspended) |
-| memberships | user, organization, disaster, role (manager/worker/observer), access (read/write). Only role and access can be patched. |
+| memberships | user, organization, disaster, role (disaster_admin, ngo_coordinator, field_worker, warehouse_manager, volunteer or auditor, plus legacy manager/worker/observer), access (read/write). Only role and access can be patched. |
 | camps | name, location, capacity, occupancy, facilities (list), contact, status (open/full/closed) |
 | households | householdId, name, familySize, dependents, location, optional camp, verified and vulnerabilityScore (0–100) |
 | members | Manager only. household, name, age, relationship, needs (list) |

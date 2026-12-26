@@ -28,8 +28,8 @@ const assert = require('node:assert/strict');
     await page.fill('#password', 'incorrect-password');
     await page.click('button[type=submit]');
     await page.getByText('Invalid credentials').waitFor();
-    const signIn = role => page.evaluate(role => localStorage.setItem('auth', JSON.stringify({
-      token: 'test', user: { id: role, role, name: 'Test' }
+    const signIn = role => page.evaluate(role => sessionStorage.setItem('auth', JSON.stringify({
+      token: 'test.'+btoa(JSON.stringify({exp:Date.now()/1000+900}))+'.test', user: { id: role, role, name: 'Test' }
     })), role);
     await signIn('donor');
     for (const path of ['/ledger', '/priority-dashboard']) {

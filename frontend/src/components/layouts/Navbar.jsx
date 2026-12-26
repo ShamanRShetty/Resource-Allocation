@@ -9,7 +9,7 @@ export default function Navbar() {
   const { user, logout, isOnline } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const links = routes.filter((route) => route.label && canAccess(route, user.role));
+  const links = routes.filter((route) => route.label && canAccess(route, user.role, user.scopedOnly));
   function link({ path, label }) {
     return (
       <NavLink key={path} onClick={() => setOpen(false)} to={path}>
@@ -40,6 +40,12 @@ export default function Navbar() {
             {links.map(link)}
             <button
               onClick={() => {
+                if (
+                  !window.confirm(
+                    'Sign out? Unsent records stay on this device for your account. Sync before sharing the device. Offline sign-out cannot revoke other sessions.'
+                  )
+                )
+                  return;
                 logout();
                 navigate('/login');
               }}

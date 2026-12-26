@@ -1,11 +1,19 @@
 /**
  * Authentication Utility
- * 
+ *
  * Helper functions for managing authentication state.
- * Stores auth data in localStorage.
+ * Stores auth data in sessionStorage.
  */
 
 const AUTH_KEY = 'auth';
+localStorage.removeItem(AUTH_KEY); // retire persistent pre-v4 credentials
+export function expiresAt(token) {
+  try {
+    return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000;
+  } catch {
+    return 0;
+  }
+}
 
 /**
  * Get stored authentication data
@@ -13,13 +21,13 @@ const AUTH_KEY = 'auth';
  */
 export const getStoredAuth = () => {
   try {
-    const stored = localStorage.getItem(AUTH_KEY);
+    const stored = sessionStorage.getItem(AUTH_KEY);
     if (stored) {
       return JSON.parse(stored);
     }
     return null;
   } catch (error) {
-    console.error('Error reading auth from localStorage:', error);
+    console.error('Error reading auth from sessionStorage:', error);
     return null;
   }
 };
@@ -31,9 +39,9 @@ export const getStoredAuth = () => {
  */
 export const storeAuth = (user, token) => {
   try {
-    localStorage.setItem(AUTH_KEY, JSON.stringify({ user, token }));
+    sessionStorage.setItem(AUTH_KEY, JSON.stringify({ user, token }));
   } catch (error) {
-    console.error('Error storing auth in localStorage:', error);
+    console.error('Error storing auth in sessionStorage:', error);
   }
 };
 
@@ -42,9 +50,12 @@ export const storeAuth = (user, token) => {
  */
 export const clearAuth = () => {
   try {
-    localStorage.removeItem(AUTH_KEY);
+    const id = getStoredAuth()?.user?.id;
+    sessionStorage.removeItem(AUTH_KEY);
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith('field:' + id + ':')) localStorage.removeItem(key);
   } catch (error) {
-    console.error('Error clearing auth from localStorage:', error);
+    console.error('Error clearing auth from sessionStorage:', error);
   }
 };
 
@@ -83,7 +94,7 @@ export const isAuthenticated = () => {
 export const hasRole = (roles) => {
   const user = getUser();
   if (!user) return false;
-  
+
   const roleArray = Array.isArray(roles) ? roles : [roles];
   return roleArray.includes(user.role);
 };
@@ -120,21 +131,21 @@ export const getRoleDisplayName = (role) => {
 export const isTokenExpired = () => {
   const token = getToken();
   if (!token) return true;
-  
+
   try {
     // JWT tokens have 3 parts separated by dots
     const parts = token.split('.');
     if (parts.length !== 3) return true;
-    
+
     // Decode payload (second part)
     const payload = JSON.parse(atob(parts[1]));
-    
+
     // Check expiry
     if (payload.exp) {
       const expiryTime = payload.exp * 1000; // Convert to milliseconds
       return Date.now() >= expiryTime;
     }
-    
+
     return false;
   } catch (error) {
     console.error('Error checking token expiry:', error);

@@ -1,8 +1,18 @@
 # ResilienceHub progress
 
+## Phase 4 · identity, membership permissions and session security
+
+Branch `resiliencehub-local-testing`, based on 8b02c2f. Read [SECURITY.md](SECURITY.md) before rollout. It covers all eight roles, aliases, initial grants, deployment settings, shared devices and rollback. No production data or existing accounts were migrated. Previous tokens require a fresh login.
+
+- Added server-side permission checks, role-aware response navigation, account settings, activation and suspension, administrator invitations and reset codes, encrypted optional TOTP, password policy, rate limiting and separate security events.
+- Replaced persistent browser credentials with 15-minute tab sessions and database revocation. Restricted quick login to the explicit loopback demo. Legacy unsent records retain their original owner. New scoped camp and warehouse creates use a separate IndexedDB queue. Replay verifies owner, membership and scope inside a transaction, including retries after a lost acknowledgement.
+- Passed frontend lint, frontend and backend typechecks, npm test (18/18), production build, npm run test:browser and both frontend Playwright scripts. Coverage includes expiration, logout, suspended accounts, role escalation, isolation, wrong-owner replay, changed retry data, TOTP replay, reset and invitation redemption, throttling, account navigation and offline warehouse replay. Existing map bundle and browser-data warnings remain.
+- The local test MongoDB process hit its 1,024-file soft limit. Increased the running test container limit and set 8,192 for newly created local replicas. Earlier interrupted tests may have left disposable test databases. No cleanup of unrelated data was attempted.
+- Limits include manual code delivery, process-local throttling, best-effort event writes, unencrypted browser queues and a separate legacy trust domain. Review proxy settings, managed device policy, MFA key backup and recovery before deployment. Live provider delivery and production rollout were not tested.
+
 ## Phase 3 · disaster and organization management
 
-Branch `resiliencehub-local-testing`, starting from c8a68df. Added eleven scoped and catalog models including adapted household and resource schemas, GeoJSON indexes, membership checks, validated references, archive APIs and five response phases. See [schema and migration runbook](DATABASE_SCHEMA.md) and [operations endpoints](API_REFERENCE.md#phase-3-operations).
+Branch `resiliencehub-local-testing`, starting from c8a68df. Added eleven scoped and catalog models including adapted household and resource schemas, GeoJSON indexes, membership checks, validated references, archive APIs and five response phases. See [schema and migration runbook](DATABASE_SCHEMA.md) and [operations endpoints](API_REFERENCE.md#scoped-operations).
 
 Open Operations from the staff menu. As admin, create a disaster, verify an organization and grant an active staff member a membership. Choose the pair to manage camps and warehouses. Warehouse assignment requires an active manager. Detailed household, member, assessment, resource, movement and recovery case operations are API-only.
 

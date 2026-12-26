@@ -1,6 +1,6 @@
 # ResilienceHub repository audit
 
-Phase 3 on resiliencehub-local-testing, following the Phase 0 audit of f9f6c0c. This is a source review plus [baseline checks](PROGRESS.md), without inspection of deployed infrastructure or user records. See [HTTP operations](API_REFERENCE.md), [database models](DATABASE_SCHEMA.md) and [prioritized debt](IMPLEMENTATION_ROADMAP.md).
+Phase 4 on resiliencehub-local-testing, following the Phase 0 audit of f9f6c0c. This is a source review plus [baseline checks](PROGRESS.md), without inspection of deployed infrastructure or user records. See [HTTP operations](API_REFERENCE.md), [database models](DATABASE_SCHEMA.md) and [prioritized debt](IMPLEMENTATION_ROADMAP.md).
 
 ## Phase 3 response workspace
 
@@ -62,7 +62,9 @@ Staff includes field workers, NGOs and admins. Managers are NGOs and admins.
 | /donor-portal · DonorPortal | Donors and admins | Inline delivered-goods entry, impact, donation history and transaction lookup. No payment settlement. |
 | /ledger · LedgerExplorer | Staff | Examine events and integrity checks. Public verification is also available through the API. |
 
-Unknown URLs redirect home. The UI is a navigation aid. Server middleware enforces access. User hashes passwords with bcryptjs. Login issues JWTs. App persists auth in localStorage. Axios attaches bearer credentials and handles unauthorized responses. protect verifies the token, reloads the user and rejects disabled accounts. Its cookie branch has no corresponding cookie parser in server.js. roleCheck.authorize tests global roles. Public signup creates donors. Admins provision staff. Donor queries and field recovery have some ownership filters. User.organization is editable text, unsuitable for authorization. No incident membership boundary exists.
+Unknown URLs redirect home. Authentication uses short-lived bearer tokens stored in sessionStorage. The server reloads the active user and session version on protected calls. The account page is /account, the administrator directory is /access and code redemption is /redeem. The Operations selector uses server-issued membership permissions. The legacy role guards still apply to eligible legacy accounts. See the [permission matrix and migration procedure](SECURITY.md). User.organization remains descriptive text.
+
+The legacy queue retains original owners and sends explicit legacy scope. New camp and warehouse creates can be queued in an already loaded response. Scoped replay requires an exact membership, account and response match. Its receipt shares a transaction with the record. Only lookup data is cleared on logout. Unsent operations remain on the device.
 
 ## Field operations and failure behavior
 
@@ -104,7 +106,7 @@ Use separate installs for root, backend and frontend. Vite dev proxies /api from
 
 | Scope | Configuration read by code |
 |---|---|
-| Server | MONGO_URI and JWT_SECRET are essential. JWT_EXPIRE, PORT, NODE_ENV and FRONTEND_URL control session and runtime behavior. |
+| Server | MONGO_URI and JWT_SECRET are essential. MFA_KEY enables administrator enrollment. PORT, NODE_ENV and FRONTEND_URL configure runtime behavior. |
 | Optional integrations | MAPBOX_API_KEY is optional. FACE_MATCH_STRONG and FACE_MATCH_WEAK default to 0.45 and 0.58. Strong must be positive and lower than weak. |
 | Browser | VITE_API_URL defaults to /api. VITE_DEMO, VITE_MAP_STYLE, VITE_MAPTILER_KEY and VITE_OSRM_URL are build-time public settings. Restrict any browser provider key. |
 | Test harness | CHROMIUM_PATH selects the browser. FRONTEND_URL also selects the mock test target. |

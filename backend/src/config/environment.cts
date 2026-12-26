@@ -11,11 +11,13 @@ const face = z
 const environment = z
   .object({
     MONGO_URI: z.string().regex(/^mongodb(?:\+srv)?:\/\/.+/),
-    JWT_SECRET: z.string().refine((value) => Boolean(value.trim())),
-    JWT_EXPIRE: z
+    JWT_SECRET: z.string().refine((value) => value.trim().length >= 32),
+    MFA_KEY: z
       .string()
-      .regex(/^\d+(?:\.\d+)?\s*(?:ms|s|m|h|d|w|y|seconds?|minutes?|hours?|days?|weeks?|years?)?$/i)
-      .default('7d'),
+      .base64()
+      .length(44)
+      .refine((v) => Buffer.from(v, 'base64').length === 32)
+      .optional(),
     PORT: z.coerce.number().int().min(1).max(65535).default(5000),
     FRONTEND_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:5173'),
     MAPBOX_API_KEY: z.string().optional(),
