@@ -21,7 +21,7 @@ npm --prefix frontend ci
 npm run demo
 ```
 
-Open `http://127.0.0.1:5173/login` on the same computer. Use the quick-login buttons to switch between the administrator, field worker, NGO and donor accounts. Sign out before switching. The local server serves the production build so offline reload works. Stop the process with Ctrl+C. The MongoDB container stays available until you run `docker stop relief-rs`.
+Open `http://127.0.0.1:5173/login` on the same computer. Choose one of the eight **Local demo** role buttons without entering an email or password. See [role dashboards and account access](docs/DASHBOARDS.md) for the full walkthrough and instructions for regular accounts. Sign out before switching. The local server serves the production build so offline reload works. Stop the process with Ctrl+C. The MongoDB container stays available until you run `docker stop relief-rs`.
 
 The demo creates missing accounts in `resilience_demo` on the local replica set at port 27018. It keeps existing records and generates a new signing key each time it starts. Sign in again after restarting. Use synthetic data only. Quick login uses a demo-only loopback route. Ordinary password login rejects reserved demo identities. Build again without `VITE_DEMO` for other environments. Optional sample data is separate. After starting the replica set, `npm --prefix backend run seed` populates only the local `resilience_sample` database on port 27018. It ignores `MONGO_URI` and refuses to overwrite existing data. The demo still uses `resilience_demo`.
 

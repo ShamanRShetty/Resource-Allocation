@@ -42,7 +42,7 @@ export default function Home() {
   useEffect(() => {
     if (window.location.hash === '#process') document.getElementById('process')?.scrollIntoView();
   }, []);
-  const { user, isAuthenticated } = useAuth(),
+  const { isAuthenticated } = useAuth(),
     navigate = useNavigate();
   const { data, isError, isLoading } = usePublicStats();
   function track(e) {
@@ -73,18 +73,7 @@ export default function Home() {
             need.
           </p>
           <div className="actions">
-            <Link
-              className="action primary"
-              to={
-                isAuthenticated
-                  ? user.scopedOnly
-                    ? '/operations'
-                    : user.role === 'donor'
-                      ? '/donor-portal'
-                      : '/dashboard'
-                  : '/login'
-              }
-            >
+            <Link className="action primary" to={isAuthenticated ? '/dashboard' : '/login'}>
               {isAuthenticated ? 'Open workspace' : 'Team sign in'}
               <ArrowRight size={18} />
             </Link>

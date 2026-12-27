@@ -1,5 +1,15 @@
 # ResilienceHub progress
 
+## Phase 6 · role dashboards and local access
+
+Based on user commit 4aba129 on `resiliencehub-local-testing`. Read [role dashboards and sign-in](DASHBOARDS.md) for setup, the calculation catalog and operational limits.
+
+- All eight account types can enter Dashboard. Staff select a membership and donors see personal contributions. Preserved the original overview for unassigned legacy users. Repaired imports after the feedback helper rename and consolidated duplicate exports.
+- Added scoped summaries and paged records, household registration and replay, local QR photo decoding, stock issuance, incident and duplicate reports, approval and shipment workflows, volunteer assignment and completion, verification and a per-response event chain. No existing collections were reset. No production account or password was changed.
+- The loopback demo offers eight role buttons. Its test harness uses a separate build, a randomly named local test database and synthetic identities.
+- Passed 19 backend tests, production build, frontend lint and typecheck, workflow and tracking scripts, the 17-route production walkthrough with both theme scans, and all eight role sign-ins at three widths with desktop axe checks. The role walkthrough confirms offline household save, sync and drill-down. The donor redirect assertion now follows Dashboard to Donor portal. Vite still reports the large map bundle and outdated browser data.
+- Remaining work includes searchable options beyond 100 records, a field-device QR camera check and linkage between legacy and response-specific histories. The response ledger covers dashboard events only. Verify inventory reservations and delivery evidence separately from shipment reports. No automated scan certifies accessibility.
+
 ## Phase 5 · responsive operations interface
 
 Branch `resiliencehub-local-testing`. Updated the existing React application without changing production endpoints, database schemas, queue formats or biometric matching rules.

@@ -518,3 +518,9 @@ Declared indexes beyond the primary key
 Declared indexes beyond the primary key
 
 - `{"email":1}` unique.
+
+## Phase 6 response events
+
+ResponseEvent stores organization, disaster, actor, acting membership role, kind, at, sequence, previous and hash. Optional camp, household, resource, quantity, assignee, note and parent depend on the event kind. Each scope has a unique sequence, a kind/time lookup index and a sparse unique parent index for single resolution. The dashboard appends linked events instead of editing previous ones. Distribution commits stock, household and event changes together. The response chain starts with an empty predecessor. Legacy ledgers remain separate.
+
+Existing ScopedResource minimumStock and expiryDate are now writable via Operations. No backfill is performed. Restrict access to notes, which can contain sensitive incident details. See [dashboard definitions](DASHBOARDS.md).

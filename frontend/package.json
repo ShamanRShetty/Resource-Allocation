@@ -22,6 +22,7 @@
     "date-fns": "^4.1.0",
     "fuzzball": "^2.2.3",
     "idb": "^8.0.0",
+    "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.460.0",
     "mapbox-gl": "^3.16.0",

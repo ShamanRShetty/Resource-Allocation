@@ -34,6 +34,9 @@ const assert = require('node:assert/strict');
     await signIn('donor');
     for (const path of ['/ledger', '/priority-dashboard']) {
       await page.goto(path);
+      await page.waitForURL('**/dashboard');
+      await page.getByText(/Failed to load dashboard/).first().waitFor();
+      await page.getByRole('link', { name: 'Record donation' }).click();
       await page.waitForURL('**/donor-portal');
       await page.getByText(/Contribution data unavailable/).waitFor();
       assert.doesNotMatch(await page.innerText('body'), /\$0/);

@@ -132,9 +132,18 @@ const Login = () => {
           {import.meta.env.VITE_DEMO === 'true' && ['localhost', '127.0.0.1'].includes(location.hostname) && (
             <div className="mt-6">
               Local demo{' '}
-              {['admin', 'field', 'ngo', 'donor'].map((name) => (
+              {Object.entries({
+                admin: 'Super administrator',
+                disaster: 'Disaster administrator',
+                ngo: 'NGO coordinator',
+                field: 'Field worker',
+                warehouse: 'Warehouse manager',
+                volunteer: 'Volunteer',
+                donor: 'Donor',
+                auditor: 'Auditor'
+              }).map(([name, label]) => (
                 <button key={name} className="p-2 underline" onClick={() => quickLogin(name)}>
-                  {name}
+                  {label}
                 </button>
               ))}
             </div>

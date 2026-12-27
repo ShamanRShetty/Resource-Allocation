@@ -166,3 +166,21 @@ All routes below require an active staff JWT. Responses are marked no-store. The
 | cases | Manager only. household, assistance and milestones (lists), status (open/in_progress/resolved). Assigned to selected organization. |
 
 References are 24-character hexadecimal IDs. Dates accept YYYY-MM-DD or ISO UTC timestamps. Lists contain strings. Location and area use GeoJSON, for example `{"type":"Point","coordinates":[76,10]}`. Unknown fields are rejected. See [schema and migration](DATABASE_SCHEMA.md).
+
+## Phase 6 dashboards
+
+- GET /api/dashboard?response=<membershipId> returns role, allowed actions, labeled metrics and authorized selector data. Donors omit response and get personal records only. Optional camp is a scoped ID. Dates from and to use YYYY-MM-DD. Use detail equal to a returned metric label for records, page starting at 1 and more for continuation. Search matches an exact householdId on Registered households. Unknown reports and unauthorized memberships are denied.
+- POST /api/dashboard?response=<membershipId> takes JSON with kind and the required fields below. Returns 201 with id. Validation failures return 400, denied actions 403, missing linked records 404 and duplicate closures or insufficient stock 409. Every write rechecks membership, disaster phase and organization verification transactionally.
+
+| Kind | Required fields alongside kind |
+|---|---|
+| task | assignee (volunteer user ID), camp, note |
+| emergency | camp, note |
+| damage, duplicate | household, note |
+| verify | household |
+| request | camp, resource, quantity |
+| distribute | household, resource, quantity |
+| incoming, outgoing, discrepancy | note |
+| approve, complete, review, resolve, receive | parent (original event ID) |
+
+Use MongoDB IDs in relationships, a positive integer quantity and 1–300 characters for note. Scoped Operations now accepts households in replay and optional minimumStock and expiryDate on resources. See [calculations and workflows](DASHBOARDS.md).

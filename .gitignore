@@ -57,3 +57,4 @@ dump.rdb
 # Testing & Coverage
 coverage/
 .nyc_output/
+/frontend/dist-roles/

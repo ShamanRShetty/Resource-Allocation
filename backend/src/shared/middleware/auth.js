@@ -21,7 +21,7 @@ exports.protect = async (req, res, next) => {
     const scoped =
       account.scopedOnly || (memberRoles.includes(account.role) && account.role !== 'field_worker');
     if (
-      !['/api/auth', '/api/operations'].includes(req.baseUrl) &&
+      !['/api/auth', '/api/operations', '/api/dashboard'].includes(req.baseUrl) &&
       profile.role !== 'admin' &&
       (scoped || (await models.memberships.exists({ user: account.id })))
     )

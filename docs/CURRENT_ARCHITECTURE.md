@@ -16,9 +16,9 @@ Under frontend/src, features/ contains authentication, households, distribution,
 
 ### Interface and navigation
 
-AppLayout selects the public header or the authenticated Navbar. The latter renders a collapsible rail or modal mobile drawer using the same role-filtered routes. The disaster and organization controls select a membership via /operations?response=<membershipId>. The server still authorizes operations. Legacy reports and field records keep their existing data scope. The notification drawer reports device connectivity, pending sync and membership loading errors.
+AppLayout selects the public header or the authenticated Navbar. The latter renders a collapsible rail or modal mobile drawer using the same role-filtered routes. The disaster and organization controls select a membership through the response query parameter on /dashboard and /operations. The server still authorizes operations. Legacy reports and field records keep their existing data scope. The notification drawer reports device connectivity, pending sync and membership loading errors.
 
-frontend/src/design.css owns theme tokens, shared control styling and responsive rules. Inter and the public illustration ship as local assets. Kit.jsx wraps Radix Dialog for modal and drawer behavior and provides shared form, table and metric controls. Feedback.jsx handles confirmations and live notifications. Use the helpers in components/ui/feedback.js for asynchronous confirmation and transient messages. Theme and rail preferences persist separately from authentication.
+frontend/src/design.css owns theme tokens, shared control styling and responsive rules. Inter and the public illustration ship as local assets. Kit.jsx wraps Radix Dialog for modal and drawer behavior and provides shared form, table and metric controls. Feedback.jsx handles confirmations and live notifications. Use the helpers in components/ui/feed_back.js for asynchronous confirmation and transient messages. Theme and rail preferences persist separately from authentication.
 
 The backend biometric utility loads the face runtime and models on first use. Concurrent callers share initialization and a failed load can retry.
 
@@ -118,3 +118,8 @@ Use separate installs for root, backend and frontend. Vite dev proxies /api from
 | Test harness | CHROMIUM_PATH selects the browser. FRONTEND_URL also selects the mock test target. |
 
 Example files drift from these consumers. Backend examples mention Redis, upload and sync settings despite fixed parser and replay limits. Frontend examples mention Mapbox while active map pages use MapLibre styles, MapTiler and OSRM. Do not send real coordinates to unapproved providers. Keep demo provisioning separate from live startup.
+
+
+## Phase 6 reporting
+
+The analytics feature loads membership contexts, picks an authorized response and requests only the permitted summary and current detail page. Donors use a separate personal projection. The dashboard module applies permissions after bearer authentication and builds both count and record queries from the same MongoDB match stages. Response events are distinct from legacy global transactions. Field registration reuses the scoped create and receipt flow. See [dashboard semantics](DASHBOARDS.md).

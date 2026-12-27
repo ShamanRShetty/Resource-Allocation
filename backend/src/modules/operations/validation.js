@@ -67,7 +67,15 @@ const fields = {
     other: list
   },
   warehouses: { name: text, location, manager: id, status: z.enum(['open', 'closed']) },
-  resources: { warehouse: id, name: text, type: text, quantity: count, unit: text },
+  resources: {
+    warehouse: id,
+    name: text,
+    type: text,
+    quantity: count,
+    unit: text,
+    expiryDate: date.optional(),
+    minimumStock: count.optional()
+  },
   movements: {
     resource: id,
     quantity: count.min(1),

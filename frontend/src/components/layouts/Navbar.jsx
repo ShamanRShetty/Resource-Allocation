@@ -8,7 +8,7 @@ import { pending } from '@/offline/scopedQueue';
 import { useRecords } from '@/features/operations/useOperations';
 import { useQuery } from '@tanstack/react-query';
 import { Badge, Button, Theme, Modal, Select } from '@/components/ui/Kit';
-import { confirmAction } from '@/components/ui/feedback';
+import { confirmAction } from '@/components/ui/feed_back';
 import {
   LayoutDashboard,
   Boxes,
@@ -111,7 +111,7 @@ export default function Navbar({ collapse, collapsed }) {
   });
   const close = () => setPanel('');
   function choose(value) {
-    if (pathname === '/operations') setParams(value ? { response: value } : {});
+    if (['/dashboard', '/operations'].includes(pathname)) setParams(value ? { response: value } : {});
     else navigate('/operations?response=' + value);
   }
   useEffect(() => {

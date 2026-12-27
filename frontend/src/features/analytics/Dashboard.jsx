@@ -1,262 +1,341 @@
-import { Metric } from '@/components/ui/Kit';
-import { CloudUpload } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { LoadingState, ErrorState, EmptyState } from '@/components/ui/States';
-import BreakdownChart from '@/components/charts/BreakdownChart';
-import SyncButton from '@/offline/SyncButton';
-import { Users, Package, AlertTriangle, CheckCircle, RefreshCw } from 'lucide-react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { useDashboardView } from './useDashboardView';
-/**
- * Dashboard Page
- *
- * Main dashboard showing:
- * - Key statistics (beneficiaries, distributions, resources)
- * - Charts (distribution by type, timeline)
- * - Heatmap of beneficiary locations
- * - Recent activity
- */
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
+import { ArrowUpRight, RefreshCw } from 'lucide-react';
+import { useAuth } from '@/app/providers/authContext';
+import { useRecords } from '@/features/operations/useOperations';
+import { LoadingState, ErrorState } from '@/components/ui/States';
+import { Button } from '@/components/ui/Kit';
+import { toast } from '@/components/ui/feed_back';
+import api from '@/services/api';
+import LegacyDashboard from './LegacyDashboard';
+import Actions from './ResponseActions';
+import './dashboard.css';
 
-const Dashboard = () => {
-  const {
-    user,
-    isOnline,
-    syncStatus,
-    loading,
-    loadDashboardData,
-    stats,
-    aidStats,
-    inventory,
-    error,
-    loadSyncStatus
-  } = useDashboardView();
-  // Prepare chart data
-  const districtData =
-    stats?.byDistrict?.slice(0, 5).map((d) => ({
-      name: d._id || 'Unknown',
-      count: d.count
-    })) || [];
-
-  const aidTypeData =
-    aidStats?.byType?.map((d) => ({
-      name: d._id,
-      count: d.count,
-      value: d.totalValue
-    })) || [];
-
-  const COLORS = ['#2563eb', '#0f766e', '#4c635d', '#73a59a', '#b8efd7', '#c0d4ca'];
-
-  // Stat cards data
-  const statCards = [
-    {
-      title: 'Total beneficiaries',
-      value: stats?.total?.toLocaleString() ?? '—'
-    },
-    {
-      title: 'Aid distributions',
-      value: aidStats ? (aidStats.stats?.totalDistributions || 0).toLocaleString() : '—'
-    },
-    {
-      title: 'Resource types in stock',
-      value: inventory?.summary?.length?.toLocaleString() ?? '—',
-      subtext: 'Types in stock'
-    },
-    {
-      title: 'Pending sync',
-      value: syncStatus?.totalPending?.toLocaleString() ?? '—',
-      subtext: 'Records to sync'
-    }
-  ];
-
-  if (loading) return <LoadingState>Loading dashboard</LoadingState>;
-
+const titles = {
+  disaster_admin: 'Disaster administration',
+  ngo_coordinator: 'NGO coordination',
+  field_worker: 'Field work',
+  warehouse_manager: 'Warehouse',
+  volunteer: 'Volunteer',
+  donor: 'My contributions',
+  auditor: 'Response audit'
+};
+function Failure({ query }) {
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between mb-6">
+    <ErrorState>
+      Failed to load dashboard. {query.error?.response?.data?.message}
+      <Button variant="secondary" onClick={() => query.refetch()}>
+        Retry
+      </Button>
+    </ErrorState>
+  );
+}
+export default function Dashboard() {
+  const { user } = useAuth();
+  const donor = user.role === 'donor';
+  const contexts = useRecords('contexts', {}, !donor);
+  const [params, set] = useSearchParams();
+  const id = params.get('response');
+  const rows = contexts.data;
+  const context = rows?.find((row) => row._id === id);
+  useEffect(() => {
+    if (!donor && !id && rows?.length) set({ response: rows[0]._id }, { replace: true });
+  }, [donor, id, rows, set]);
+  if (donor) return <Board user={user} />;
+  if (contexts.isError) return <Failure query={contexts} />;
+  if (contexts.isPending) return <LoadingState>Loading assignments</LoadingState>;
+  if (!context) {
+    if (!id && !rows?.length && !user.scopedOnly && ['admin', 'field_worker', 'ngo'].includes(user.role))
+      return <LegacyDashboard />;
+    return (
+      <section className="card">
+        <h1>Response dashboard</h1>
+        <p>
+          {rows?.length
+            ? 'Select an assigned operation above.'
+            : 'No assigned operations. Ask your administrator for membership.'}
+        </p>
+        <Link className="action secondary" to="/operations">
+          Operations
+        </Link>
+      </section>
+    );
+  }
+  return <Board key={id} context={context} user={user} />;
+}
+const transitions = {
+  task: ['complete', 'Complete task'],
+  incoming: ['receive', 'Mark received'],
+  outgoing: ['receive', 'Confirm delivery'],
+  request: ['approve', 'Approve request'],
+  duplicate: ['review', 'Mark reviewed'],
+  damage: ['resolve', 'Resolve'],
+  emergency: ['resolve', 'Resolve'],
+  discrepancy: ['resolve', 'Resolve']
+};
+function useReport(params, enabled = true) {
+  return useQuery({
+    queryKey: ['reports', params],
+    enabled,
+    retry: false,
+    gcTime: 0,
+    queryFn: async ({ signal }) => (await api.get('/dashboard', { params, signal })).data
+  });
+}
+function Board({ context, user }) {
+  const client = useQueryClient();
+  const [filters, filter] = useState({});
+  const [selection, select] = useState({});
+  const { detail, page = 1, search } = selection;
+  const response = context?._id;
+  const params = { response, ...filters };
+  const summary = useReport(params);
+  const data = summary.data;
+  const role = data?.role;
+  const open = (detail, search) => {
+    select({ detail, search, page: 1 });
+    requestAnimationFrame(() => document.getElementById('report-detail')?.focus());
+  };
+  const records = useReport({ ...params, detail, page, search }, !!detail);
+  const act = useMutation({
+    mutationFn: (body) => api.post('/dashboard', body, { params: { response } }),
+    onSuccess: () => {
+      toast('Action recorded');
+      client.invalidateQueries({ queryKey: ['reports'] });
+    },
+    onError: (e) => toast(e.response?.data?.message || 'Unable to save')
+  });
+  useEffect(() => {
+    if (role === 'volunteer') select({ detail: 'Assigned tasks' });
+    if (role === 'donor') select({ detail: 'Donation history' });
+  }, [role]);
+  function change(key, value) {
+    filter({ ...filters, [key]: value || undefined });
+    select({ ...selection, page: 1 });
+  }
+  const value = (label) => data.metrics.find((item) => item.label === label)?.value;
+  return (
+    <div className="report space-y-5">
+      <header className="flex flex-wrap justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--ink)]">Dashboard</h1>
-          <p className="text-[var(--ink-muted)] mt-1">Relief operations overview</p>
+          <h1>
+            {user.role === 'admin' && role === 'disaster_admin'
+              ? 'Administrator'
+              : titles[role] || 'Response dashboard'}
+          </h1>
+          <p>
+            {context
+              ? context.disaster.name + ' · ' + context.organization.name
+              : 'Personal donation history and delivery progress'}
+          </p>
         </div>
-
-        <div className="flex items-center gap-3">
-          <SyncButton onSyncComplete={loadSyncStatus} />
-          <button
-            onClick={() => {
-              loadDashboardData();
-              loadSyncStatus();
-            }}
-            disabled={loading}
-            className="btn-secondary min-h-[44px] inline-flex items-center gap-2"
-          >
-            <RefreshCw
-              size={16}
-              strokeWidth={1.5}
-              className={loading ? 'animate-spin' : ''}
-              aria-hidden="true"
-            />
-            Refresh
-          </button>
-        </div>
-      </div>
-
-      {/* Offline warning */}
-      {!isOnline && (
-        <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm flex items-center gap-2">
-          <AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />
-          Offline. Server totals are unavailable. Pending records are stored on this device.
-        </div>
-      )}
-
-      {/* Error message */}
-      {error && <ErrorState>{error}</ErrorState>}
-
-      {/* Stat Cards */}
-      <div className="metrics mb-6">
-        {statCards.map((card, index) => (
-          <Metric
-            key={card.title}
-            {...card}
-            icon={[Users, CheckCircle, Package, CloudUpload][index]}
-            tone={['blue', 'teal', 'violet', 'amber'][index]}
-          />
-        ))}
-      </div>
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        {/* Beneficiaries by District */}
-        <div className="card">
-          <h3 className="text-base font-medium text-[var(--ink)] mb-4">Beneficiaries by district</h3>
-          {districtData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={250}>
-              <BarChart data={districtData} accessibilityLayer>
-                <CartesianGrid strokeDasharray="3 3" stroke="#d9e2dc" />
-                <XAxis dataKey="name" fontSize={12} stroke="#4c635d" />
-                <YAxis allowDecimals={false} width={36} fontSize={12} stroke="#4c635d" />
-                <Tooltip />
-                <Bar
-                  isAnimationActive={false}
-                  maxBarSize={66}
-                  dataKey="count"
-                  fill="#2563eb"
-                  radius={[4, 4, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <EmptyState>{error ? 'Chart unavailable' : 'No data available'}</EmptyState>
-          )}
-        </div>
-
-        {/* Aid Distribution by Type */}
-        <div className="card">
-          <h3 className="text-base font-medium text-[var(--ink)] mb-4">Aid distribution by type</h3>
-          {aidTypeData.length > 0 ? (
-            <BreakdownChart data={aidTypeData} dataKey="count" colors={COLORS} />
-          ) : (
-            <EmptyState>{error ? 'Chart unavailable' : 'No data available'}</EmptyState>
-          )}
-        </div>
-      </div>
-
-      {/* Quick Actions & Inventory */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Quick Actions */}
-        <div className="card">
-          <h3 className="text-base font-medium text-[var(--ink)] mb-4">Quick actions</h3>
-          <div className="space-y-2">
-            {['field_worker', 'ngo', 'admin'].includes(user?.role) && (
-              <Link
-                to="/field-worker"
-                className="flex items-center gap-3 p-3 bg-[var(--paper)] hover:bg-[var(--mint-tint)] border border-[var(--line)] rounded-xl transition-colors text-sm font-medium text-[var(--ink)] min-h-[44px]"
-              >
-                <Users size={16} strokeWidth={1.5} className="text-[var(--ink-subtle)]" aria-hidden="true" />
-                <span>Register beneficiary</span>
-              </Link>
-            )}
-            {['field_worker', 'ngo', 'admin'].includes(user?.role) && (
-              <Link
-                to="/aid-distribution"
-                className="flex items-center gap-3 p-3 bg-[var(--paper)] hover:bg-[var(--mint-tint)] border border-[var(--line)] rounded-xl transition-colors text-sm font-medium text-[var(--ink)] min-h-[44px]"
-              >
-                <Package
-                  size={16}
-                  strokeWidth={1.5}
-                  className="text-[var(--ink-subtle)]"
-                  aria-hidden="true"
-                />
-                <span>Distribute aid</span>
-              </Link>
-            )}
-            <Link
-              to="/ledger"
-              className="flex items-center gap-3 p-3 bg-[var(--paper)] hover:bg-[var(--mint-tint)] border border-[var(--line)] rounded-xl transition-colors text-sm font-medium text-[var(--ink)] min-h-[44px]"
-            >
-              <CheckCircle
-                size={16}
-                strokeWidth={1.5}
-                className="text-[var(--ink-subtle)]"
-                aria-hidden="true"
-              />
-              <span>View ledger</span>
-            </Link>
-          </div>
-        </div>
-
-        {/* Inventory Status */}
-        <div className="card lg:col-span-2">
-          <h3 className="text-base font-medium text-[var(--ink)] mb-4">Inventory status</h3>
-          <div className="overflow-x-auto">
-            <table className="min-w-full tabular-nums">
-              <thead>
-                <tr className="text-left text-xs font-medium text-[var(--ink-muted)] border-b border-[var(--line)]">
-                  <th scope="col" className="pb-3 pr-4">
-                    Type
-                  </th>
-                  <th scope="col" className="pb-3 pr-4">
-                    Available
-                  </th>
-                  <th scope="col" className="pb-3 pr-4">
-                    Total value
-                  </th>
-                  <th scope="col" className="pb-3">
-                    Status
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="text-sm">
-                {inventory?.summary?.slice(0, 5).map((item, index) => (
-                  <tr key={index} className="border-b border-[var(--line)] last:border-b-0">
-                    <td className="py-3 pr-4 capitalize text-[var(--ink)]">{item._id}</td>
-                    <td className="py-3 pr-4 text-[var(--ink-subtle)]">
-                      {item.availableQuantity?.toLocaleString()}
-                    </td>
-                    <td className="py-3 pr-4 text-[var(--ink-subtle)]">
-                      ${item.totalValue?.toLocaleString()}
-                    </td>
-                    <td className="py-3">
-                      <span
-                        className={`text-xs font-medium ${item.lowStockItems > 0 ? 'text-amber-700' : 'text-[var(--teal)]'}`}
-                      >
-                        {item.lowStockItems > 0 ? 'Low stock' : 'OK'}
-                      </span>
-                    </td>
-                  </tr>
+        <Button variant="secondary" onClick={() => client.invalidateQueries({ queryKey: ['reports'] })}>
+          <RefreshCw size={16} />
+          Refresh
+        </Button>
+      </header>
+      <details
+        className="report-filters"
+        open={window.innerWidth > 600 || !!Object.values(filters).some(Boolean)}
+      >
+        <summary>Filter records</summary>
+        <div className="report-tools mt-2">
+          {context && (
+            <label>
+              Camp
+              <select value={filters.camp || ''} onChange={(e) => change('camp', e.target.value)}>
+                <option value="">All camps</option>
+                {data?.camps.map((c) => (
+                  <option value={c._id} key={c._id}>
+                    {c.name}
+                  </option>
                 ))}
-                {(!inventory?.summary || inventory.summary.length === 0) && (
-                  <tr>
-                    <td colSpan="4" className="py-8 text-center text-sm text-[var(--ink-muted)]">
-                      {error ? 'Inventory unavailable' : 'No inventory data'}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+              </select>
+            </label>
+          )}
+          {['from', 'to'].map((k) => (
+            <label className="capitalize" key={k}>
+              {k}
+              <input type="date" value={filters[k] || ''} onChange={(e) => change(k, e.target.value)} />
+            </label>
+          ))}
         </div>
-      </div>
+        {context && (
+          <p className="text-sm text-[var(--muted)]">
+            Dates use UTC. Camp filters apply to households, camps and linked actions. Inventory and
+            assignments show current response totals.
+          </p>
+        )}
+      </details>
+      {!context && (
+        <Link to="/donor-portal" className="action secondary">
+          Record donation
+        </Link>
+      )}
+      {summary.isError ? (
+        <Failure query={summary} />
+      ) : !data ? (
+        <LoadingState>Loading dashboard</LoadingState>
+      ) : (
+        <>
+          {role === 'ngo_coordinator' && (
+            <Link className="action secondary" to={'/operations?response=' + response}>
+              Assigned operation · {context.disaster.name}
+            </Link>
+          )}
+          {context && <Actions data={data} context={context} open={open} camp={filters.camp} />}
+          {data.ledger && (
+            <div className="card">
+              <h2>Response ledger</h2>
+              {data.ledger}
+            </div>
+          )}
+          {value('Served') !== undefined && (
+            <section className="card">
+              <h2>Distribution coverage</h2>
+              <p>
+                {value('Registered households')
+                  ? Math.round((100 * value('Served')) / value('Registered households')) +
+                    '% served · ' +
+                    value('Served') +
+                    ' of ' +
+                    value('Registered households')
+                  : 'No households registered in this selection'}
+              </p>
+              <progress
+                className="w-full"
+                max={value('Registered households') || 1}
+                value={value('Served')}
+                aria-label="Coverage"
+              />
+            </section>
+          )}
+          {detail && (
+            <section className="card space-y-3">
+              <div className="flex justify-between items-center">
+                <h2 id="report-detail" className="scroll-mt-40" tabIndex={-1}>
+                  {detail}
+                </h2>
+                <Button variant="secondary" onClick={() => select({})}>
+                  Close
+                </Button>
+              </div>
+              {records.isError ? (
+                <Failure query={records} />
+              ) : !records.data ? (
+                <p role="status">Loading records…</p>
+              ) : (
+                <>
+                  {!records.data.records.length && <p>No matching records.</p>}
+                  {records.data.records.map((row) => {
+                    const [kind, label] = transitions[row.kind] || [];
+                    const site = data.camps?.find((c) => c._id === row.camp);
+                    return (
+                      <article className="report-row" key={row._id}>
+                        <strong>
+                          {row.name || row.kind || row.movementType || row.householdId || row._id}
+                        </strong>
+                        {site && <p>Location · {site.name}</p>}
+                        <dl>
+                          {Object.entries(row)
+                            .filter(([key]) => !['_id', 'name', 'kind', 'camp'].includes(key))
+                            .map(([key, v]) => (
+                              <div key={key}>
+                                <dt>{key.replace(/([A-Z])/g, ' $1')}</dt>
+                                <dd>{typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)}</dd>
+                              </div>
+                            ))}
+                        </dl>
+                        {role === 'donor' && (
+                          <p>
+                            Delivered through distribution · {row.distributedQuantity} of {row.quantity}{' '}
+                            {row.unit}
+                          </p>
+                        )}
+                        {detail === 'Pending verification' && data.allowed.includes('verify') && (
+                          <Button
+                            disabled={act.isPending}
+                            onClick={() => act.mutate({ kind: 'verify', household: row._id })}
+                          >
+                            Confirm verification
+                          </Button>
+                        )}
+                        {row.status === 'open' && data.allowed.includes(kind) && (
+                          <Button
+                            disabled={act.isPending}
+                            onClick={() => act.mutate({ kind, parent: row._id })}
+                          >
+                            {label}
+                          </Button>
+                        )}
+                      </article>
+                    );
+                  })}
+                  {(page > 1 || records.data.more) && (
+                    <div className="flex gap-3 items-center">
+                      <Button
+                        variant="secondary"
+                        disabled={page === 1}
+                        onClick={() => select({ ...selection, page: page - 1 })}
+                      >
+                        Previous
+                      </Button>
+                      {page}
+                      <Button
+                        variant="secondary"
+                        disabled={!records.data.more}
+                        onClick={() => select({ ...selection, page: page + 1 })}
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+          <section className="report-grid">
+            {data.metrics.map(({ label, value }) => (
+              <button
+                key={label}
+                aria-expanded={detail === label}
+                onClick={() => (detail === label ? select({}) : open(label))}
+              >
+                <ArrowUpRight size={16} />
+                {label}
+                <strong>{value.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong>
+              </button>
+            ))}
+          </section>
+          {data.demand && (
+            <section className="card space-y-3">
+              <h2>Open demand versus available stock</h2>
+              {!data.demand.length && <p>No open resource requests.</p>}
+              {data.demand.map((r) => (
+                <div key={r._id}>
+                  <strong>
+                    {r.name || 'Archived supply'} · {r.unit}
+                  </strong>
+                  {['demand', 'available'].map((k) => (
+                    <div key={k} className="flex gap-2 items-center">
+                      <span className="w-24 capitalize">{k}</span>
+                      <progress
+                        aria-label={k}
+                        className="flex-1 min-w-0"
+                        style={{ accentColor: k === 'demand' ? 'var(--action)' : 'var(--teal)' }}
+                        value={r[k]}
+                        max={Math.max(r.available, r.demand)}
+                      />
+                      {r[k]}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </section>
+          )}
+        </>
+      )}
     </div>
   );
-};
-
-export default Dashboard;
+}

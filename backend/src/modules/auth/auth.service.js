@@ -48,7 +48,11 @@ exports.login = async (input) => {
   const { email, password } = validate.login(input.body);
   const user = await findByEmail(email, { includePassword: true });
 
-  if (!user || /^(admin|ngo|field|donor)@test\.com$/i.test(user.email)) {
+  if (
+    !user ||
+    user.email.endsWith('@roles.example.invalid') ||
+    /^(admin|ngo|field|donor)@test\.com$/i.test(user.email)
+  ) {
     throw new AppError(401, 'Invalid credentials');
   }
 

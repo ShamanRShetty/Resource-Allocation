@@ -15,6 +15,7 @@ function createApp({
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
+  app.use('/api/dashboard', require('../modules/dashboard/routes'));
   app.use('/api/operations', require('../modules/operations/routes'));
   app.use('/api/auth', require('../modules/auth/auth.routes'));
   app.use('/api/recovery', require('../modules/recovery/recovery.routes'));

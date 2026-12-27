@@ -157,7 +157,7 @@ function fingerprint(data) {
 }
 function replay({ body, user, query }) {
   const { operationId, owner, membership, kind, data } = body || {};
-  if (owner !== String(user.id) || !['camps', 'warehouses'].includes(kind))
+  if (owner !== String(user.id) || !['camps', 'warehouses', 'households'].includes(kind))
     reject(403, 'Wrong queue owner or entity');
   if (typeof operationId !== 'string' || !require('zod').z.uuid().safeParse(operationId).success)
     reject(400, 'Invalid operation');

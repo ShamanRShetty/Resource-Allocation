@@ -28,7 +28,7 @@ export function useLogin() {
       if (response.data.success) {
         // Store auth and redirect
         login(response.data.user, response.data.token);
-        navigate(response.data.user.scopedOnly ? '/operations' : '/dashboard');
+        navigate('/dashboard');
       } else {
         setError(response.data.message || 'Login failed');
       }
@@ -48,7 +48,7 @@ export function useLogin() {
       const response = await authAPI.demo(name);
       if (response.data.success) {
         login(response.data.user, response.data.token);
-        navigate(response.data.user.scopedOnly ? '/operations' : '/dashboard');
+        navigate('/dashboard');
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed');

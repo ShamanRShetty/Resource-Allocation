@@ -1,5 +1,5 @@
 import { DataTable, Filter, Badge, Button, Select } from '@/components/ui/Kit';
-import { confirmAction } from '@/components/ui/feedback';
+import { confirmAction } from '@/components/ui/feed_back';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSecurity, useDirectory } from './useSecurity';

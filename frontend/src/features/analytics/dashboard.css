@@ -1,0 +1,100 @@
+.report {
+  max-width: 1440px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.report h2 {
+  font-weight: 650;
+  font-size: 17px;
+}
+.report-tools,
+.report-grid,
+.report-row dl {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  align-items: end;
+}
+.report-tools :is(input, select),
+.report-form :is(input, select) {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+.report-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  align-items: stretch;
+}
+.report-grid button,
+.report-row {
+  padding: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 12px;
+  text-align: left;
+  color: var(--muted);
+  font-size: 14px;
+}
+.report-grid button:is(:hover, [aria-expanded='true']) {
+  border-color: var(--link);
+  color: var(--link);
+}
+.report-grid svg {
+  float: right;
+}
+.report-grid strong {
+  display: block;
+  font-size: 26px;
+  color: var(--ink);
+  margin-top: 10px;
+}
+.report-row dl {
+  margin: 12px 0;
+  align-items: start;
+}
+.report-row dt {
+  text-transform: capitalize;
+}
+.report-row dd,
+.report-row strong {
+  color: var(--ink);
+}
+.report-form label {
+  display: block;
+}
+@media (max-width: 560px) {
+  .report-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .report-grid button {
+    padding: 12px;
+  }
+  .report-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .report-tools label:has(select) {
+    grid-column: 1/-1;
+  }
+  .report-tools label {
+    min-width: 0;
+  }
+}
+
+.report-filters summary {
+  cursor: pointer;
+  color: var(--link);
+  font-weight: 600;
+  padding: 10px 0;
+}
+.report-form :is(select, input, textarea) {
+  min-height: 44px;
+  background: var(--surface);
+  border: 1px solid var(--border-control);
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--text);
+}
+.report-grid button[aria-expanded='true'] {
+  background: var(--surface-muted);
+}

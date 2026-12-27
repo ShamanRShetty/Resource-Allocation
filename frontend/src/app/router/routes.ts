@@ -44,7 +44,7 @@ export const routes: Destination[] = [
   {
     path: '/dashboard',
     label: 'Dashboard',
-    roles: staff,
+    roles: [...responders, 'donor'],
     page: lazy(() => import('@/features/analytics/Dashboard'))
   },
   {
@@ -106,6 +106,6 @@ export const routes: Destination[] = [
 ];
 
 export function canAccess(route: Destination, role: Role, scoped = false) {
-  if (scoped && route.roles && !['/operations', '/account'].includes(route.path)) return false;
+  if (scoped && route.roles && !['/operations', '/account', '/dashboard'].includes(route.path)) return false;
   return !route.roles || route.roles.includes(role);
 }
