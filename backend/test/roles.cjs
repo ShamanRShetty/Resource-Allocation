@@ -9,7 +9,9 @@ const start = require('../demo');
 (async () => {
   let browser, server;
   try {
-    server = await start(dbName);
+    server = process.argv.includes('--dev')
+      ? await (await import('../../frontend/dev.mjs')).startDev(dbName)
+      : await start(dbName);
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' });
     const roles = {
       'Super administrator': 'Administrator',
@@ -80,7 +82,7 @@ const start = require('../demo');
     }
   } finally {
     await browser?.close();
-    server?.close();
+    await server?.close();
     if (mongoose.connection.name === dbName) await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   }

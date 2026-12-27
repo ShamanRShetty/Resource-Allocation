@@ -1,5 +1,11 @@
 # ResilienceHub progress
 
+## Phase 6 follow-up · development sign-in
+
+- Root and frontend `npm run dev` now start Vite with hot reload and the loopback-only role API. Select a role above the credentials form at http://127.0.0.1:5173/login. Use the dedicated local demo database with synthetic data only. Bash and running Docker are required.
+- The frontend-only command is now `npm run dev:api`. Backend development and deployed login keep their existing authentication. See [dashboard access](DASHBOARDS.md).
+- Passed `npm run test:dev` for all eight roles in isolated Chromium sessions, including offline registration and replay. Frontend lint and the production build passed.
+
 ## Phase 6 · role dashboards and local access
 
 Based on user commit 4aba129 on `resiliencehub-local-testing`. Read [role dashboards and sign-in](DASHBOARDS.md) for setup, the calculation catalog and operational limits.

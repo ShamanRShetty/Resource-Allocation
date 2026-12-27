@@ -33,6 +33,32 @@ const Login = () => {
           <h1>Sign in</h1>
           <p className="mb-6 mt-2">Access your ResilienceHub workspace.</p>
 
+          {import.meta.env.VITE_DEMO === 'true' && ['localhost', '127.0.0.1'].includes(location.hostname) && (
+            <div className="mb-6 grid grid-cols-2 gap-2">
+              <p className="col-span-2">Local demo · Choose a role without a password</p>
+              {Object.entries({
+                admin: 'Super administrator',
+                disaster: 'Disaster administrator',
+                ngo: 'NGO coordinator',
+                field: 'Field worker',
+                warehouse: 'Warehouse manager',
+                volunteer: 'Volunteer',
+                donor: 'Donor',
+                auditor: 'Auditor'
+              }).map(([name, label]) => (
+                <button
+                  key={name}
+                  type="button"
+                  disabled={loading}
+                  className="action secondary"
+                  onClick={() => quickLogin(name)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"
@@ -128,26 +154,6 @@ const Login = () => {
               )}
             </button>
           </form>
-
-          {import.meta.env.VITE_DEMO === 'true' && ['localhost', '127.0.0.1'].includes(location.hostname) && (
-            <div className="mt-6">
-              Local demo{' '}
-              {Object.entries({
-                admin: 'Super administrator',
-                disaster: 'Disaster administrator',
-                ngo: 'NGO coordinator',
-                field: 'Field worker',
-                warehouse: 'Warehouse manager',
-                volunteer: 'Volunteer',
-                donor: 'Donor',
-                auditor: 'Auditor'
-              }).map(([name, label]) => (
-                <button key={name} className="p-2 underline" onClick={() => quickLogin(name)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       </div>
     </div>

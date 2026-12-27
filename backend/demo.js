@@ -5,7 +5,7 @@ const path = require('node:path');
 const User = require('./models/User');
 const api = require('./server');
 
-async function start(testName) {
+async function createDemoApi(testName) {
   if (process.env.LOCAL_DEMO !== 'true' || process.env.NODE_ENV === 'production')
     throw Error('Local demo disabled');
   const dbName = testName && /^relief_test_[a-f0-9]+$/.test(testName) ? testName : 'resilience_demo';
@@ -29,16 +29,22 @@ async function start(testName) {
       .set('Cache-Control', 'no-store')
       .json({ success: true, token: user.getSignedJwtToken(), user: user.getPublicProfile() });
   });
+  demo.use((req, res, next) => (req.path.startsWith('/api/') ? api(req, res) : next()));
+  return demo;
+}
+
+async function start(testName) {
+  const demo = await createDemoApi(testName);
   const dist = path.resolve(
     __dirname,
-    dbName === 'resilience_demo' ? '../frontend/dist' : '../frontend/dist-roles'
+    mongoose.connection.name === 'resilience_demo' ? '../frontend/dist' : '../frontend/dist-roles'
   );
-  demo.use((req, res, next) => (req.path.startsWith('/api/') ? api(req, res) : next()));
   demo.use(express.static(dist));
   demo.use((_req, res) => res.sendFile(path.join(dist, 'index.html')));
   return demo.listen(5173, '127.0.0.1', () => console.log('ResilienceHub local demo ready on port 5173'));
 }
 module.exports = start;
+module.exports.createDemoApi = createDemoApi;
 if (require.main === module)
   start().catch((error) => {
     console.error(error.message);
