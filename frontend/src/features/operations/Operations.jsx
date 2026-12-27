@@ -1,3 +1,5 @@
+import { useSearchParams } from 'react-router-dom';
+import { confirmAction } from '@/components/ui/feedback';
 import { roles } from '../authentication/roles';
 import { useState } from 'react';
 import { useAuth } from '@/app/providers/authContext';
@@ -110,9 +112,8 @@ function Editor({ kind, row, options, onSave, busy }) {
     </form>
   );
 }
-function Workspace({ admin }) {
-  const [selected, select] = useState('');
-  const [kind, setKind] = useState(admin ? 'disasters' : 'camps');
+function Workspace({ admin, selected }) {
+  const [kind, setKind] = useState(admin && !selected ? 'disasters' : 'camps');
   const [row, edit] = useState(null);
   const { contexts, context, records, save, options, error, queued, retry } = useOperations(
     admin,
@@ -144,25 +145,6 @@ function Workspace({ admin }) {
         Choose a disaster and organization to manage camps and warehouses here. Other pages still use legacy
         records.
       </p>
-      <label className="grid gap-2">
-        Disaster and organization
-        <select
-          className={style}
-          disabled={save.isPending}
-          value={selected}
-          onChange={(e) => {
-            select(e.target.value);
-            switchView('camps');
-          }}
-        >
-          <option value="">Select a response</option>
-          {contexts.data?.map((c) => (
-            <option key={c._id} value={c._id}>
-              {c.disaster.name} · {c.organization.name} · {c.disaster.phase}
-            </option>
-          ))}
-        </select>
-      </label>
       {contexts.data?.length === 0 && (
         <p>
           No active memberships.{' '}
@@ -257,8 +239,9 @@ function Workspace({ admin }) {
                     <button
                       className={style}
                       disabled={save.isPending}
-                      onClick={() => {
-                        if (window.confirm('Archive ' + describe(item) + '?')) save.mutate({ id: item._id });
+                      onClick={async () => {
+                        if (await confirmAction('Archive ' + describe(item) + '?', 'Archive'))
+                          save.mutate({ id: item._id });
                       }}
                     >
                       Archive
@@ -275,5 +258,7 @@ function Workspace({ admin }) {
 }
 export default function Operations() {
   const { user } = useAuth();
-  return <Workspace key={user.id} admin={user.role === 'admin'} />;
+  const [params] = useSearchParams();
+  const selected = params.get('response') || '';
+  return <Workspace selected={selected} key={user.id + selected} admin={user.role === 'admin'} />;
 }

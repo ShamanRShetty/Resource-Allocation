@@ -1,3 +1,4 @@
+import { toast } from '@/components/ui/feedback';
 import { getTrip } from './routing';
 import { beneficiaryAPI, logisticsAPI } from '@/services/api';
 import { useState, useEffect, useRef } from 'react';
@@ -15,6 +16,7 @@ export function useLogistics() {
   const [routeInfo, setRouteInfo] = useState(null);
   const [generatingRoute, setGeneratingRoute] = useState(false);
 
+  const [mapUnavailable, setMapUnavailable] = useState(false);
   const mapContainer = useRef(null);
   const map = useRef(null);
   const markersRef = useRef([]);
@@ -34,6 +36,8 @@ export function useLogistics() {
       zoom: 4
     });
 
+    map.current.on('error', () => setMapUnavailable(true));
+    map.current.on('load', () => setMapUnavailable(false));
     map.current.addControl(new maplibregl.NavigationControl(), 'top-right');
     map.current.addControl(new maplibregl.ScaleControl(), 'bottom-right');
 
@@ -124,7 +128,7 @@ export function useLogistics() {
    */
   const generateRoute = async () => {
     if (selectedBeneficiaries.length < 2) {
-      alert('Please select at least 2 beneficiaries to generate a route');
+      toast('Please select at least 2 beneficiaries to generate a route');
       return;
     }
 
@@ -232,7 +236,7 @@ export function useLogistics() {
       }
     } catch (err) {
       console.error('Error generating route:', err);
-      alert('Failed to generate route. Please try again.');
+      toast('Failed to generate route. Please try again.');
     } finally {
       setGeneratingRoute(false);
     }
@@ -252,6 +256,7 @@ export function useLogistics() {
     routeInfo,
     generatingRoute,
     mapContainer,
+    mapUnavailable,
     fetchData,
     reserve,
     handleSelectBeneficiary,

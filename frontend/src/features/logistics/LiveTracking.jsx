@@ -37,7 +37,11 @@ const LiveTracking = () => {
           navigate('/track/' + encodeURIComponent(new FormData(event.target).get('code').trim()));
         }}
       >
-        <h1 className="text-2xl font-bold">Track a delivery</h1>
+        <h1 className="text-2xl font-bold">
+          <Truck aria-hidden="true" />
+          Track a delivery
+        </h1>
+        <p>Enter the tracking ID provided by your relief team to check delivery progress.</p>
         <input
           name="code"
           required

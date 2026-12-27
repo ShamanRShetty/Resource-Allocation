@@ -27,6 +27,7 @@ const Logistics = () => {
     routeInfo,
     generatingRoute,
     mapContainer,
+    mapUnavailable,
     fetchData,
     reserve,
     handleSelectBeneficiary,
@@ -58,7 +59,7 @@ const Logistics = () => {
         <div className="mb-6">
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--ink)]">Logistics management</h1>
           <p className="text-[var(--ink-muted)] mt-1">
-            Select households and generate delivery routes via OSRM
+            Choose households to plan a route. Check road conditions before dispatch.
           </p>
         </div>
 
@@ -94,7 +95,7 @@ const Logistics = () => {
             <div className="max-h-96 overflow-y-auto space-y-2">
               {beneficiaries.length === 0 ? (
                 <p className="text-sm text-[var(--ink-muted)] text-center py-6">
-                  No beneficiaries with location data found
+                  No households have location data for routing.
                 </p>
               ) : (
                 beneficiaries.map((ben, index) => (
@@ -189,6 +190,11 @@ const Logistics = () => {
               </div>
             )}
 
+            {mapUnavailable && (
+              <p role="status" className="map-note">
+                Map data unavailable. Check the network before planning a route.
+              </p>
+            )}
             <div ref={mapContainer} className="flex-1 min-h-[500px]" />
 
             <div className="p-4 bg-[var(--paper)] border-t border-[var(--line)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-subtle)]">

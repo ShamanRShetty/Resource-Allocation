@@ -1,4 +1,4 @@
-import Brand from '@/components/layouts/Brand';
+import response from '@/assets/response.webp';
 import { LogIn, Mail, Lock, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useLogin } from './useLogin';
 /**
@@ -24,18 +24,20 @@ const Login = () => {
     setCode
   } = useLogin();
   return (
-    <div className="min-h-screen flex items-center justify-center login-screen px-4">
-      <div className="max-w-md w-full">
-        <div className="flex justify-center mb-8">
-          <Brand />
-        </div>
-        {/* Login Card */}
-        <div className="bg-white rounded-2xl shadow-xl p-8">
-          <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">Sign in</h2>
+    <div className="auth-frame">
+      <div className="auth-art">
+        <img src={response} alt="" />
+      </div>
+      <div className="auth-form">
+        <div>
+          <h1>Sign in</h1>
+          <p className="mb-6 mt-2">Access your ResilienceHub workspace.</p>
 
-          {/* Error Alert */}
           {error && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start">
+            <div
+              role="alert"
+              className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start"
+            >
               <AlertCircle className="w-5 h-5 text-red-500 mr-2 flex-shrink-0 mt-0.5" />
               <span className="text-red-700 text-sm">{error}</span>
             </div>
@@ -84,7 +86,7 @@ const Login = () => {
                   type="button"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  className="absolute grid place-items-center right-0 w-11 h-11 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
                 >
                   {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
@@ -121,7 +123,7 @@ const Login = () => {
               ) : (
                 <>
                   <LogIn className="w-5 h-5 mr-2" />
-                  Login
+                  Sign in
                 </>
               )}
             </button>
@@ -138,9 +140,6 @@ const Login = () => {
             </div>
           )}
         </div>
-
-        {/* Footer */}
-        <p className="text-center text-gray-600 text-sm mt-6">ResilienceHub relief operations</p>
       </div>
     </div>
   );

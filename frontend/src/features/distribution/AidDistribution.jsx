@@ -3,7 +3,7 @@ import { useDistribution } from './useDistribution';
 import RecipientSearch from './RecipientSearch';
 import RecipientVerification from './RecipientVerification';
 import StockSelection from './StockSelection';
-import { CheckCircle, AlertCircle } from 'lucide-react';
+import { ShieldCheck, CheckCircle, AlertCircle } from 'lucide-react';
 export default function AidDistribution() {
   const { isOnline, success, error, loadResources, recipientSearch, recipientVerification, stockSelection } =
     useDistribution();
@@ -12,8 +12,8 @@ export default function AidDistribution() {
       {/* Header */}
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Aid Distribution</h1>
-          <p className="text-gray-600">Distribute aid with biometric face verification</p>
+          <h1 className="text-2xl font-bold text-gray-900">Aid distribution</h1>
+          <p className="text-gray-600">Select a household, verify the recipient and record supplies.</p>
         </div>
         <SyncButton onSyncComplete={loadResources} />
         {!isOnline && (
@@ -43,6 +43,15 @@ export default function AidDistribution() {
         <div className="space-y-6">
           <RecipientSearch {...recipientSearch} />
           <RecipientVerification {...recipientVerification} />
+          {!recipientVerification.selectedBeneficiary && (
+            <div className="verification-help">
+              <ShieldCheck size={28} />
+              <div>
+                <h2>Recipient verification</h2>
+                <p>Choose a search result to see verification options. Face matching needs a connection.</p>
+              </div>
+            </div>
+          )}
         </div>
 
         <StockSelection {...stockSelection} />

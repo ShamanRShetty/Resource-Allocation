@@ -18,16 +18,22 @@ export default function AssessmentLocation({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
           <div>
-            <label className="label">Village</label>
-            <input type="text" {...register('village')} className="input" />
+            <label htmlFor="field-village" className="label">
+              Village
+            </label>
+            <input id="field-village" type="text" {...register('village')} className="input" />
           </div>
           <div>
-            <label className="label">District</label>
-            <input type="text" {...register('district')} className="input" />
+            <label htmlFor="field-district" className="label">
+              District
+            </label>
+            <input id="field-district" type="text" {...register('district')} className="input" />
           </div>
           <div>
-            <label className="label">Region</label>
-            <input type="text" {...register('region')} className="input" />
+            <label htmlFor="field-region" className="label">
+              Region
+            </label>
+            <input id="field-region" type="text" {...register('region')} className="input" />
           </div>
         </div>
 

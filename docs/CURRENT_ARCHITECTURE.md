@@ -14,6 +14,12 @@ React mounts through frontend/src/main.jsx. App.jsx composes providers, layout a
 
 Under frontend/src, features/ contains authentication, households, distribution, inventory, allocation, logistics, donations, recovery, analytics and audit. Keep page composition in PascalCase components and orchestration in use-prefixed hooks. Use relative imports inside a feature and @/ for shared source imports. services/api.js owns HTTP configuration and session headers. Home and Dashboard use TanStack Query. Household and donation forms use React Hook Form and Zod. components/ groups UI states, layouts, forms and charts. TypeScript covers selected shared components, routes and session types alongside JS. Tailwind, Recharts and MapLibre remain in use.
 
+### Interface and navigation
+
+AppLayout selects the public header or the authenticated Navbar. The latter renders a collapsible rail or modal mobile drawer using the same role-filtered routes. The disaster and organization controls select a membership via /operations?response=<membershipId>. The server still authorizes operations. Legacy reports and field records keep their existing data scope. The notification drawer reports device connectivity, pending sync and membership loading errors.
+
+frontend/src/design.css owns theme tokens, shared control styling and responsive rules. Inter and the public illustration ship as local assets. Kit.jsx wraps Radix Dialog for modal and drawer behavior and provides shared form, table and metric controls. Feedback.jsx handles confirmations and live notifications. Use the helpers in components/ui/feedback.js for asynchronous confirmation and transient messages. Theme and rail preferences persist separately from authentication.
+
 The backend biometric utility loads the face runtime and models on first use. Concurrent callers share initialization and a failed load can retry.
 
 ### Backend after Phase 1

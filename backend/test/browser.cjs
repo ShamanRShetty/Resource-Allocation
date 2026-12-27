@@ -36,6 +36,8 @@ const dbName = 'relief_ui_' + crypto.randomUUID();
       if (r.url().startsWith(base + '/api') && !r.ok()) errors.push(r.status() + ' ' + r.url());
     });
     await page.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    if (process.env.CHECK_LAYOUTS)
+      await require('./layouts.cjs')(page, base, ['', 'login', 'track', 'redeem']);
     await page.goto(base);
     await page.locator('h1').first().waitFor();
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
@@ -163,7 +165,7 @@ const dbName = 'relief_ui_' + crypto.randomUUID();
         access: 'write'
       }
     );
-    await page.getByLabel('Disaster and organization').selectOption({ index: 1 });
+    await page.getByLabel('Active disaster').selectOption({ index: 1 });
     await add(
       { ...point, name: 'North camp', capacity: '20', occupancy: '5', contact: 'Office' },
       { status: 'open' }
@@ -179,15 +181,31 @@ const dbName = 'relief_ui_' + crypto.randomUUID();
     await ctx.setOffline(false);
     await retry.click();
     await page.getByText('Queued depot').waitFor();
+    if (process.env.CHECK_LAYOUTS)
+      await require('./layouts.cjs')(page, base, [
+        'dashboard',
+        'register',
+        'field-worker',
+        'aid-distribution',
+        'logistics',
+        'donor-portal',
+        'recovery',
+        'ledger',
+        'duplicate-reviews',
+        'priority-dashboard',
+        'operations',
+        'account',
+        'access'
+      ]);
     await page.goto(base + '/access');
     await page.getByRole('button', { name: 'Issue invitation' }).waitFor();
     await page.goto(base + '/account');
     await page.getByRole('button', { name: 'Update profile' }).waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem('auth')), null);
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    page.once('dialog', (dialog) => dialog.accept());
     const ended = page.waitForResponse((r) => r.url().endsWith('/auth/logout'));
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click();
     assert.equal((await ended).status(), 200);
     await page.waitForURL('**/login');
     assert.equal(await page.evaluate(() => sessionStorage.getItem('auth')), null);

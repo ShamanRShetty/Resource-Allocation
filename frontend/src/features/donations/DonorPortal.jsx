@@ -1,3 +1,5 @@
+import { Metric } from '@/components/ui/Kit';
+import { Wallet, Users, Boxes, ChartPie } from 'lucide-react';
 import { Heart, RefreshCw, CheckCircle, XCircle, Eye, Copy, Hash, Clock, Search } from 'lucide-react';
 import BreakdownChart from '@/components/charts/BreakdownChart';
 import { EmptyState } from '@/components/ui/States';
@@ -30,7 +32,7 @@ const DonorPortal = () => {
     copyToClipboard,
     formatHash
   } = useDonorPortal();
-  const COLORS = ['#096c60', '#143b36', '#4c635d', '#73a59a', '#b8efd7'];
+  const COLORS = ['#2563eb', '#0f766e', '#4c635d', '#73a59a', '#b8efd7'];
 
   if (loading) {
     return (
@@ -41,10 +43,13 @@ const DonorPortal = () => {
   }
 
   const statCards = [
-    { title: 'Total value', value: `$${stats?.stats?.totalValue?.toLocaleString() || 0}` },
-    { title: 'Beneficiaries helped', value: stats?.stats?.beneficiariesHelped?.toLocaleString() || 0 },
-    { title: 'Resources provided', value: stats?.stats?.resourcesProvided?.toLocaleString() || 0 },
-    { title: 'Distribution rate', value: stats?.stats?.distributionRate || '0%' }
+    {
+      title: 'Total value',
+      value: stats?.stats?.totalValue == null ? '—' : `$${stats.stats.totalValue.toLocaleString()}`
+    },
+    { title: 'Beneficiaries helped', value: stats?.stats?.beneficiariesHelped?.toLocaleString() ?? '—' },
+    { title: 'Resources provided', value: stats?.stats?.resourcesProvided?.toLocaleString() ?? '—' },
+    { title: 'Distribution rate', value: stats?.stats?.distributionRate ?? '—' }
   ];
 
   const typeData =
@@ -80,21 +85,22 @@ const DonorPortal = () => {
       ) : (
         <>
           {/* Stat Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-            {statCards.map((card) => (
-              <div key={card.title} className="card">
-                <p className="text-sm text-[var(--ink-muted)]">{card.title}</p>
-                <p className="text-3xl font-medium text-[var(--ink)] tabular-nums mt-2">{card.value}</p>
-              </div>
+          <div className="metrics mb-6">
+            {statCards.map((card, i) => (
+              <Metric
+                key={card.title}
+                {...card}
+                tone={['blue', 'teal', 'violet', 'amber'][i]}
+                icon={[Wallet, Users, Boxes, ChartPie][i]}
+              />
             ))}
           </div>
-
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
             {/* Donations by Type */}
             <div className="card">
               <h3 className="text-base font-medium text-[var(--ink)] mb-4">Donations by type</h3>
               {typeData.length > 0 ? (
-                <BreakdownChart data={typeData} dataKey="value" colors={COLORS} outerRadius={80} />
+                <BreakdownChart data={typeData} dataKey="value" colors={COLORS} />
               ) : (
                 <EmptyState>No donation data available</EmptyState>
               )}
@@ -134,6 +140,7 @@ const DonorPortal = () => {
                       setVerificationResult(null);
                     }}
                     onKeyPress={(e) => e.key === 'Enter' && verifyTransaction()}
+                    aria-label="Transaction hash"
                     placeholder="Transaction hash"
                     className="input pl-10 font-mono text-sm"
                   />

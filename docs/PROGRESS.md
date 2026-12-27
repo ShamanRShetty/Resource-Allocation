@@ -1,5 +1,16 @@
 # ResilienceHub progress
 
+## Phase 5 · responsive operations interface
+
+Branch `resiliencehub-local-testing`. Updated the existing React application without changing production endpoints, database schemas, queue formats or biometric matching rules.
+
+- Reworked public landing, tracking and sign-in, authenticated navigation, registration, assessments, distribution, stock controls, dashboards, logistics, donations, recovery and ledger views. Account, access, operations and review pages share the responsive shell and theme. Tables scroll within their container where needed.
+- Added local Inter, light and dark tokens, role-aware navigation, breadcrumbs, connection and pending sync feedback, accessible confirmations, toasts, skeletons, chart legends and searchable paginated access records.
+- Selecting a disaster opens Operations. Organization choices follow authorized memberships. Legacy pages retain their original API scope. Notifications show local status and errors only. There is no server notification inbox.
+- To repeat the Chromium checks with isolated synthetic records, run `CHECK_LAYOUTS=1 LAYOUT_DIR=/tmp/resilience-layouts npm run test:browser` from the repository root. Omit LAYOUT_DIR to skip images. Layouts checks page overflow at 375, 768 and 1440 pixels, tests keyboard dismissal of the mobile drawer and runs axe WCAG checks in both themes at desktop width.
+- Passed frontend build, lint, TypeScript, workflow and tracking tests, 18 backend tests and the production Chromium walkthrough. All 17 routes passed the 51 viewport checks and 34 theme scans. Vite still warns about the large maps bundle and outdated browser data.
+- Automated checks cannot establish WCAG 2.2 AA conformance. Test screen readers, physical cameras, real field devices, live map tiles and slow networks before rollout.
+
 ## Phase 4 · identity, membership permissions and session security
 
 Branch `resiliencehub-local-testing`, based on 8b02c2f. Read [SECURITY.md](SECURITY.md) before rollout. It covers all eight roles, aliases, initial grants, deployment settings, shared devices and rollback. No production data or existing accounts were migrated. Previous tokens require a fresh login.

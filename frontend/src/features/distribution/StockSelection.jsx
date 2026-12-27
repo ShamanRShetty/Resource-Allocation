@@ -23,6 +23,9 @@ export default function StockSelection({
           </h3>
 
           <div className="space-y-2 max-h-64 overflow-y-auto">
+            {!resources.length && (
+              <p className="text-gray-600 text-sm">No stock available for distribution.</p>
+            )}
             {resources.map((resource) => (
               <div key={resource._id} className="flex items-center justify-between p-3 border rounded-lg">
                 <div>
@@ -32,6 +35,7 @@ export default function StockSelection({
                   </div>
                 </div>
                 <button
+                  aria-label={'Add ' + resource.name}
                   onClick={() => addItem(resource)}
                   disabled={!selectedBeneficiary || isPendingReview || availableFor(resource) < 1}
                   className="btn-primary text-sm"
@@ -64,6 +68,7 @@ export default function StockSelection({
                   </div>
                   <div className="flex items-center space-x-2">
                     <button
+                      aria-label={'Decrease ' + item.itemName}
                       onClick={() => updateQuantity(item.resourceId, -1)}
                       className="p-1 hover:bg-gray-200 rounded"
                     >
@@ -71,6 +76,7 @@ export default function StockSelection({
                     </button>
                     <span className="w-8 text-center">{item.quantity}</span>
                     <button
+                      aria-label={'Increase ' + item.itemName}
                       onClick={() => updateQuantity(item.resourceId, 1)}
                       className="p-1 hover:bg-gray-200 rounded"
                     >

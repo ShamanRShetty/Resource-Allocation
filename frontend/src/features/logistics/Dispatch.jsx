@@ -5,35 +5,44 @@ export default function Dispatch({ households }) {
     <section className="my-6 bg-white rounded-xl shadow p-6 space-y-3">
       <h2 className="text-xl font-semibold">Delivery tracking</h2>
       <p>Start a shipment from the depot coordinates. Stock is deducted at verified handover.</p>
-      <form onSubmit={create} className="flex flex-wrap gap-2">
-        <select className="input" required name="beneficiaryId" aria-label="Delivery household">
-          <option value="">Choose a geotagged household</option>
-          {households.map((b) => (
-            <option key={b._id} value={b._id}>
-              {b.name} · {b._id.slice(-6)}
-            </option>
-          ))}
-        </select>
-        <input
-          required
-          className="input"
-          type="number"
-          min="-90"
-          max="90"
-          step="any"
-          name="latitude"
-          placeholder="Depot latitude"
-        />
-        <input
-          required
-          className="input"
-          type="number"
-          min="-180"
-          max="180"
-          step="any"
-          name="longitude"
-          placeholder="Depot longitude"
-        />
+      <form onSubmit={create} className="shipment">
+        <label>
+          Household
+          <select className="input" required name="beneficiaryId" aria-label="Delivery household">
+            <option value="">Choose a geotagged household</option>
+            {households.map((b) => (
+              <option key={b._id} value={b._id}>
+                {b.name} · {b._id.slice(-6)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Depot latitude
+          <input
+            required
+            className="input"
+            type="number"
+            min="-90"
+            max="90"
+            step="any"
+            name="latitude"
+            placeholder="Depot latitude"
+          />
+        </label>
+        <label>
+          Depot longitude
+          <input
+            required
+            className="input"
+            type="number"
+            min="-180"
+            max="180"
+            step="any"
+            name="longitude"
+            placeholder="Depot longitude"
+          />
+        </label>
         <button disabled={busy || stale} className="btn-primary">
           Create shipment
         </button>

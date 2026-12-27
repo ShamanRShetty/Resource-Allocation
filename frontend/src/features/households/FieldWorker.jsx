@@ -28,7 +28,7 @@ export default function FieldWorker() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Register Beneficiary</h1>
+          <h1 className="text-2xl font-bold text-gray-900">Field assessment</h1>
           <p className="text-gray-600">
             {isOnline ? 'Online - data will be saved immediately' : 'Offline - data will sync when online'}
           </p>
@@ -79,8 +79,11 @@ export default function FieldWorker() {
         <AssessmentNeeds {...assessmentNeeds} />
         {/* Notes */}
         <div className="card">
-          <label className="label">Additional Notes</label>
+          <label htmlFor="assessment-notes" className="label">
+            Additional notes
+          </label>
           <textarea
+            id="assessment-notes"
             {...register('notes')}
             rows={3}
             className="input"
@@ -103,7 +106,7 @@ export default function FieldWorker() {
             ) : (
               <>
                 <Save className="w-5 h-5 mr-2" />
-                {isOnline ? 'Register Beneficiary' : 'Save Offline'}
+                {isOnline ? 'Field assessment' : 'Save Offline'}
               </>
             )}
           </button>

@@ -1,7 +1,7 @@
 import { enqueue, pending, replay } from '@/offline/scopedQueue';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/services/api';
-function useRecords(entity, params, enabled) {
+export function useRecords(entity, params, enabled) {
   return useQuery({
     queryKey: ['operations', entity, params],
     enabled,

@@ -1,3 +1,5 @@
+import { Metric } from '@/components/ui/Kit';
+import { CloudUpload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/States';
 import BreakdownChart from '@/components/charts/BreakdownChart';
@@ -42,7 +44,7 @@ const Dashboard = () => {
       value: d.totalValue
     })) || [];
 
-  const COLORS = ['#096c60', '#143b36', '#4c635d', '#73a59a', '#b8efd7', '#c0d4ca'];
+  const COLORS = ['#2563eb', '#0f766e', '#4c635d', '#73a59a', '#b8efd7', '#c0d4ca'];
 
   // Stat cards data
   const statCards = [
@@ -55,7 +57,7 @@ const Dashboard = () => {
       value: aidStats ? (aidStats.stats?.totalDistributions || 0).toLocaleString() : '—'
     },
     {
-      title: 'Resources available',
+      title: 'Resource types in stock',
       value: inventory?.summary?.length?.toLocaleString() ?? '—',
       subtext: 'Types in stock'
     },
@@ -98,12 +100,6 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {user.role === 'admin' && (
-        <a href="/access" className="underline">
-          Invite users and manage access
-        </a>
-      )}
-
       {/* Offline warning */}
       {!isOnline && (
         <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm flex items-center gap-2">
@@ -116,16 +112,16 @@ const Dashboard = () => {
       {error && <ErrorState>{error}</ErrorState>}
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        {statCards.map((card) => (
-          <div key={card.title} className="card">
-            <p className="text-sm text-[var(--ink-muted)]">{card.title}</p>
-            <p className="text-3xl font-medium text-[var(--ink)] tabular-nums mt-2">{card.value}</p>
-            {card.subtext && <p className="text-xs text-[var(--ink-muted)] mt-1">{card.subtext}</p>}
-          </div>
+      <div className="metrics mb-6">
+        {statCards.map((card, index) => (
+          <Metric
+            key={card.title}
+            {...card}
+            icon={[Users, CheckCircle, Package, CloudUpload][index]}
+            tone={['blue', 'teal', 'violet', 'amber'][index]}
+          />
         ))}
       </div>
-
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         {/* Beneficiaries by District */}
@@ -133,12 +129,18 @@ const Dashboard = () => {
           <h3 className="text-base font-medium text-[var(--ink)] mb-4">Beneficiaries by district</h3>
           {districtData.length > 0 ? (
             <ResponsiveContainer width="100%" height={250}>
-              <BarChart data={districtData}>
+              <BarChart data={districtData} accessibilityLayer>
                 <CartesianGrid strokeDasharray="3 3" stroke="#d9e2dc" />
                 <XAxis dataKey="name" fontSize={12} stroke="#4c635d" />
-                <YAxis fontSize={12} stroke="#4c635d" />
+                <YAxis allowDecimals={false} width={36} fontSize={12} stroke="#4c635d" />
                 <Tooltip />
-                <Bar dataKey="count" fill="#096c60" radius={[4, 4, 0, 0]} />
+                <Bar
+                  isAnimationActive={false}
+                  maxBarSize={66}
+                  dataKey="count"
+                  fill="#2563eb"
+                  radius={[4, 4, 0, 0]}
+                />
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -150,14 +152,7 @@ const Dashboard = () => {
         <div className="card">
           <h3 className="text-base font-medium text-[var(--ink)] mb-4">Aid distribution by type</h3>
           {aidTypeData.length > 0 ? (
-            <BreakdownChart
-              data={aidTypeData}
-              dataKey="count"
-              colors={COLORS}
-              innerRadius={60}
-              outerRadius={96}
-              paddingAngle={2}
-            />
+            <BreakdownChart data={aidTypeData} dataKey="count" colors={COLORS} />
           ) : (
             <EmptyState>{error ? 'Chart unavailable' : 'No data available'}</EmptyState>
           )}
@@ -241,7 +236,7 @@ const Dashboard = () => {
                     </td>
                     <td className="py-3">
                       <span
-                        className={`text-xs font-medium ${item.lowStockItems > 0 ? 'text-amber-700' : 'text-[var(--sea)]'}`}
+                        className={`text-xs font-medium ${item.lowStockItems > 0 ? 'text-amber-700' : 'text-[var(--teal)]'}`}
                       >
                         {item.lowStockItems > 0 ? 'Low stock' : 'OK'}
                       </span>

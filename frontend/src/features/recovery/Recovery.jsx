@@ -89,6 +89,7 @@ export default function Recovery() {
         onSubmit={submit}
         className="bg-white border border-[var(--line)] rounded-2xl p-6 grid gap-4 sm:grid-cols-2 shadow-sm"
       >
+        <h2 className="font-semibold sm:col-span-2 text-lg">Report a loss</h2>
         <label className="grid gap-1.5 text-sm font-medium text-[var(--ink-subtle)]">
           Household
           <select

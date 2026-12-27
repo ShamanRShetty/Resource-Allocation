@@ -19,7 +19,7 @@ export default function Register() {
   } = useRegistration();
   return (
     <div className="min-h-screen py-8 px-4">
-      <div className="max-w-2xl mx-auto">
+      <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -31,27 +31,11 @@ export default function Register() {
             </p>
           </div>
 
-          {/* Online/Offline Status */}
-          <div className="flex items-center gap-3">
-            <span
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium border ${
-                isOnline
-                  ? 'bg-[var(--mint-tint)] text-[var(--ink)] border-[var(--line-strong)]'
-                  : 'bg-amber-50 text-amber-900 border-amber-200'
-              }`}
-            >
-              <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-[var(--sea)]' : 'bg-amber-600'}`} />
-              {isOnline ? 'Online' : 'Offline'}
-            </span>
-            <SyncButton />
-          </div>
+          <SyncButton />
         </div>
 
         {/* Form */}
-        <form
-          onSubmit={handleSubmit}
-          className="bg-white border border-[var(--line)] rounded-2xl p-6 sm:p-8 shadow-sm"
-        >
+        <form onSubmit={handleSubmit} className="enroll">
           {/* Submit Message */}
           {submitMessage.needsReview && (
             <div
@@ -77,10 +61,16 @@ export default function Register() {
             </div>
           )}
 
-          <RegistrationCamera {...registrationCamera} />
-          <LocationFields {...locationFields} />
-          <PersonalFields {...personalFields} />
-          <NeedsPicker {...needsPicker} />
+          <div className="enroll-grid">
+            <section className="card">
+              <PersonalFields {...personalFields} />
+              <NeedsPicker {...needsPicker} />
+            </section>
+            <section className="card">
+              <RegistrationCamera {...registrationCamera} />
+              <LocationFields {...locationFields} />
+            </section>
+          </div>
           {/* ==================== SUBMIT BUTTON ==================== */}
           <button
             type="submit"

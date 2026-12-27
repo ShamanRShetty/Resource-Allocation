@@ -1,3 +1,4 @@
+import { Metric } from '@/components/ui/Kit';
 import {
   BookOpen,
   CheckCircle,
@@ -147,20 +148,22 @@ const LedgerExplorer = () => {
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div className="metrics mb-6">
         {[
-          ['Total blocks', stats?.totalBlocks || 0],
-          ['Blocks (24h)', stats?.recentBlocks24h || 0],
-          ['Latest block', `#${stats?.latestBlockNumber || 0}`],
-          ['Transaction types', stats?.byType?.length || 0]
-        ].map(([label, value]) => (
-          <div key={label} className="card">
-            <p className="text-sm text-[var(--ink-muted)]">{label}</p>
-            <p className="text-3xl font-medium text-[var(--ink)] tabular-nums mt-2">{value}</p>
-          </div>
+          ['Total blocks', stats?.totalBlocks ?? '—'],
+          ['Blocks (24h)', stats?.recentBlocks24h ?? '—'],
+          ['Latest block', stats?.latestBlockNumber == null ? '—' : `#${stats.latestBlockNumber}`],
+          ['Transaction types', stats?.byType?.length ?? '—']
+        ].map(([label, value], index) => (
+          <Metric
+            key={label}
+            title={label}
+            value={value}
+            icon={[BookOpen, Clock, Hash, Link2][index]}
+            tone={['blue', 'teal', 'violet', 'amber'][index]}
+          />
         ))}
       </div>
-
       {/* Ledger Entries */}
       <div className="card">
         <h2 className="text-base font-medium text-[var(--ink)] mb-4">Ledger entries</h2>

@@ -1,3 +1,4 @@
+import { toast } from '@/components/ui/feedback';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getStoredAuth, storeAuth, clearAuth, expiresAt } from '@/lib/auth';
@@ -61,7 +62,7 @@ export default function AuthProvider({ children }) {
     if (isOnline && !alreadyRevoked)
       authAPI
         .logout(token)
-        .catch(() => window.alert('Local sign-out complete. Server revocation could not be confirmed.'));
+        .catch(() => toast('Local sign-out complete. Server revocation could not be confirmed.'));
     client.clear();
     clearAuth();
     setSession(null);

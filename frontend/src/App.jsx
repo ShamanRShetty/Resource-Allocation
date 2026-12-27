@@ -1,3 +1,4 @@
+import Feedback from '@/components/ui/Feedback';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import AuthProvider from '@/app/providers/AuthProvider';
 import AppLayout from '@/app/layouts/AppLayout';
@@ -20,6 +21,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <QueryClientProvider client={client}>
+        <Feedback />
         <AuthProvider>
           <AppLayout>
             <AppRoutes />

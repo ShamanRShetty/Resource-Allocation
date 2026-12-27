@@ -1,3 +1,4 @@
+import { ScanFace } from 'lucide-react';
 export default function RegistrationCamera({
   submitting,
   cameraActive,
@@ -36,11 +37,16 @@ export default function RegistrationCamera({
               autoPlay
               playsInline
               muted
-              className={`w-full rounded-lg bg-[#143b36] ${capturedImage ? 'hidden' : ''}`}
+              className={`w-full rounded-lg bg-[#0F2744] ${capturedImage ? 'hidden' : ''}`}
               style={{ maxHeight: '400px', objectFit: 'cover' }}
             />
 
-            {/* Captured Image Preview */}
+            {!capturedImage && !cameraActive && (
+              <div className="camera-idle">
+                <ScanFace size={36} />
+                <span>{openingCamera ? 'Opening camera…' : 'Camera off'}</span>
+              </div>
+            )}
             {capturedImage && (
               <img
                 src={capturedImage}

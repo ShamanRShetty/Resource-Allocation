@@ -26,6 +26,7 @@ export default function RecipientSearch({
               setSearchResults([]);
             }}
             onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
+            aria-label="Beneficiary name or ID"
             placeholder="Search by name or ID..."
             className="input flex-1"
           />

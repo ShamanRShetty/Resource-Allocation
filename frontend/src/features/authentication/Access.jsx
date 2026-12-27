@@ -1,9 +1,13 @@
+import { DataTable, Filter, Badge, Button, Select } from '@/components/ui/Kit';
+import { confirmAction } from '@/components/ui/feedback';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSecurity, useDirectory } from './useSecurity';
 import { useAuth } from '@/app/providers/authContext';
 import { roles } from './roles';
 export default function Access() {
+  const [search, filter] = useState(''),
+    [status, setStatus] = useState('all');
   const { user } = useAuth();
   const { data, isLoading, refetch } = useDirectory('users');
   const events = useDirectory('events');
@@ -58,32 +62,68 @@ export default function Access() {
       )}
       <h2 className="font-bold">Accounts</h2>
       {!data && <p>{isLoading ? 'Loading…' : 'Could not load accounts.'}</p>}
-      {data?.users.map((u) => (
-        <div className="flex gap-3 flex-wrap border-b py-2" key={u.id}>
-          <span className="mr-auto">
-            {u.name} · {u.email} · {u.role} · {u.isActive ? 'Active' : 'Suspended'}
-          </span>
-          {u.id !== user.id && (
-            <button
-              disabled={busy}
-              onClick={() => {
-                if (window.confirm('Change account status and revoke sessions?'))
-                  run('users/' + u.id + '/toggle-active', {}, 'put', () => refetch());
-              }}
-            >
-              {u.isActive ? 'Suspend' : 'Activate'}
-            </button>
+      <div className="search-row">
+        <Filter label="Search name, email or role" value={search} change={filter} />
+        <Select label="Account status" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="all">All accounts</option>
+          <option value="active">Active</option>
+          <option value="suspended">Suspended</option>
+        </Select>
+      </div>
+      {data && (
+        <DataTable
+          key={search + status}
+          caption="User directory"
+          rows={data.users.filter(
+            (u) =>
+              (status === 'all' || u.isActive === (status === 'active')) &&
+              [u.name, u.email, u.role].join(' ').toLowerCase().includes(search.toLowerCase())
           )}
-          {u.isActive && (
-            <button
-              disabled={busy || !!ticket}
-              onClick={() => run('users/' + u.id + '/reset', {}, 'post', setTicket)}
-            >
-              Issue reset code
-            </button>
-          )}
-        </div>
-      ))}
+          columns={{
+            Account: (u) => (
+              <>
+                <strong>{u.name}</strong>
+                <br />
+                {u.email}
+              </>
+            ),
+            Role: (u) => u.role.replaceAll('_', ' '),
+            Status: (u) => (
+              <Badge tone={u.isActive ? 'teal' : 'amber'}>{u.isActive ? 'Active' : 'Suspended'}</Badge>
+            ),
+            Actions: (u) => (
+              <div className="flex gap-2">
+                {u.id !== user.id && (
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (
+                        await confirmAction(
+                          'Change account status and revoke sessions for ' + u.name + '?',
+                          u.isActive ? 'Suspend' : 'Activate'
+                        )
+                      )
+                        run('users/' + u.id + '/toggle-active', {}, 'put', () => refetch());
+                    }}
+                  >
+                    {u.isActive ? 'Suspend' : 'Activate'}
+                  </Button>
+                )}
+                {u.isActive && (
+                  <Button
+                    variant="secondary"
+                    disabled={busy || !!ticket}
+                    onClick={() => run('users/' + u.id + '/reset', {}, 'post', setTicket)}
+                  >
+                    Issue reset code
+                  </Button>
+                )}
+              </div>
+            )
+          }}
+        />
+      )}
       <details>
         <summary>Recent security events</summary>
         {events.data?.map((e) => (
