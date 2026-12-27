@@ -42,3 +42,16 @@ export default function Feedback() {
     </>
   );
 }
+export function toast(message) {
+  window.dispatchEvent(new CustomEvent('toast', { detail: message }));
+}
+
+export function confirmAction({ label = 'Confirm', message = '' } = {}) {
+  return new Promise((resolve) => {
+    window.dispatchEvent(
+      new CustomEvent('confirm-action', {
+        detail: { label, message, resolve },
+      })
+    );
+  });
+}

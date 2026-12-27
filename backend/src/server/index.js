@@ -16,20 +16,26 @@ async function start() {
   const db = await connect(config.MONGO_URI);
   const server = app.listen(config.PORT);
   server.once('listening', () => log('server.listening', { port: config.PORT }));
-  server.once('error', async () => {
-    log('server.listen_failed', {}, 'error');
+  server.once('error', async (error) => {
+    log('server.listen_failed', { message: error.message, stack: error.stack }, 'error');
     process.exitCode = 1;
     await db.disconnect();
   });
+
   return server;
 }
 
 function run() {
-  start().catch(() => {
-    log('server.start_failed', {}, 'error');
+  start().catch((error) => {
+    log(
+      'server.start_failed',
+      { message: error?.message, stack: error?.stack },
+      'error'
+    );
     process.exitCode = 1;
   });
 }
+
 
 if (require.main === module) run();
 module.exports = { start, run };
