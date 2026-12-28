@@ -1,6 +1,6 @@
 {
   "scripts": {
-    "dev": "npm --prefix frontend run dev",
+    "dev": "npm --prefix frontend run dev:demo",
     "test:dev": "bash scripts/mongo.sh && cd frontend && node ../backend/test/roles.cjs --dev",
     "demo": "bash scripts/demo.sh",
     "test:browser": "bash scripts/mongo.sh && npm --prefix frontend run build && node backend/test/browser.cjs",
