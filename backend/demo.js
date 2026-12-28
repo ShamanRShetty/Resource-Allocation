@@ -5,11 +5,12 @@ const path = require('node:path');
 const User = require('./models/User');
 const api = require('./server');
 
-async function createDemoApi(testName) {
+async function createDemoApi(testName, uri = 'mongodb://127.0.0.1:27018/?directConnection=true') {
+  if (!/^mongodb:\/\/127\.0\.0\.1:\d+\/(?:\?|$)/.test(uri)) throw Error('Loopback database required');
   if (process.env.LOCAL_DEMO !== 'true' || process.env.NODE_ENV === 'production')
     throw Error('Local demo disabled');
   const dbName = testName && /^relief_test_[a-f0-9]+$/.test(testName) ? testName : 'resilience_demo';
-  await mongoose.connect('mongodb://127.0.0.1:27018/?directConnection=true', { dbName });
+  await mongoose.connect(uri, { dbName });
   const { accounts } = await require('./demoAccounts').provision();
   const demo = express();
   demo.post('/api/demo/:name', async (req, res) => {

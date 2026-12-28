@@ -1,5 +1,13 @@
 # Role dashboards and sign-in
 
+## Test roles on Windows, macOS or Linux
+
+Use Node 24. Install dependencies once with `npm --prefix backend ci` and `npm --prefix frontend ci --include=dev` from the repository root. Run `npm run dev` inside **frontend** and visit http://127.0.0.1:5173/login. Choose any of the eight test roles. Sign out to switch roles.
+
+The first selection downloads a MongoDB binary if needed. A temporary loopback replica set and randomly generated session key isolate the test dashboards from configured accounts. Use synthetic data only. Restarting Vite resets the test database. No Bash, WSL or Docker is needed for this mode.
+
+For regular credentials start `npm run dev` inside **backend** in a second terminal and choose **Sign in with email instead**. Use `npm run dev:api` inside frontend for credentials only. Regular production builds omit the test login.
+
 ## Try every role locally
 
 Use Node 24, npm, Bash and Docker with Linux containers. Install dependencies from the repository root on the testing branch.

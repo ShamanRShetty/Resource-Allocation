@@ -23,7 +23,7 @@ import { useLogin } from './useLogin';
  * On success, stores auth token and redirects to dashboard.
  */
 
-const demo = import.meta.env.VITE_DEMO === 'true' && ['localhost', '127.0.0.1'].includes(location.hostname);
+const demo = (import.meta.env.LOCAL_ROLES || import.meta.env.VITE_DEMO === 'true') && ['localhost', '127.0.0.1'].includes(location.hostname);
 const roles = [
   ['admin', 'Super administrator', 'Accounts and access', ShieldCheck],
   ['disaster', 'Disaster administrator', 'Response oversight', Siren],
@@ -67,8 +67,8 @@ const Login = () => {
                 Local demo
               </span>
               <h1>Choose your role</h1>
-              <p className="mb-6 mt-2">Open a test dashboard without a password.</p>
-              <div className="role-picker" role="group" aria-label="Test roles">
+              <p className="mb-6 mt-2">Choose a dashboard to explore with sample data.</p>
+              <div aria-busy={loading} className="role-picker"  role="group" aria-label="Test roles">
                 {roles.map(([key, label, description, Icon]) => (
                   <button
                     type="button"
@@ -98,6 +98,13 @@ const Login = () => {
                   </button>
                 ))}
               </div>
+              {import.meta.env.LOCAL_ROLES && (
+                <p className="role-note" role="status">
+                  {loading
+                    ? 'Opening your test workspace. The first launch may take a few minutes to download MongoDB.'
+                    : 'Test data resets when the frontend restarts. Your regular account stays separate.'}
+                </p>
+              )}
             </>
           ) : (
             <>

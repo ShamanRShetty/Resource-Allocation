@@ -9,7 +9,15 @@ const start = require('../demo');
 (async () => {
   let browser, server;
   try {
-    server = process.argv.includes('--dev')
+    if (process.argv.includes('--local')) {
+      const { createServer } = await import('../../frontend/node_modules/vite/dist/node/index.js');
+      server = await createServer({ configFile: 'vite.local.mjs' });
+      await server.listen();
+      const denied = await fetch('http://127.0.0.1:5173/api/local-test/demo/admin', {
+        method: 'POST', headers: { Origin: 'https://example.invalid' }
+      });
+      assert.equal(denied.status, 403);
+    } else server = process.argv.includes('--dev')
       ? await (await import('../../frontend/dev.mjs')).startDev(dbName)
       : await start(dbName);
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' });
@@ -28,7 +36,7 @@ const start = require('../demo');
       const errors = [];
       const axe = require.resolve('axe-core/axe.min.js', { paths: [__dirname + '/../../frontend'] });
       page.on('pageerror', (e) => errors.push(e.message));
-      page.setDefaultTimeout(10000);
+      page.setDefaultTimeout(process.argv.includes('--local') ? 240000 : 10000);
       await page.goto('http://127.0.0.1:5173/login');
       const picker = page.getByRole('group', { name: 'Test roles' });
       await picker.waitFor();

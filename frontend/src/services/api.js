@@ -28,6 +28,10 @@ api.interceptors.request.use(
   (config) => {
     const auth = getStoredAuth();
     
+    if (import.meta.env.LOCAL_ROLES && (auth?.user?.localTest || config.url.startsWith('/demo/'))) {
+      config.baseURL = '/api/local-test';
+      if (config.url.startsWith('/demo/')) config.timeout = 240000;
+    }
     if (auth?.token && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${auth.token}`;
     }
@@ -84,7 +88,11 @@ api.interceptors.response.use(
 export const authAPI = {
   createStaff: data => api.post('/auth/staff',data),
   login: (email,password,code) => api.post('/auth/login',{email,password,code}),
-  demo:name=>api.post('/demo/'+name),
+  demo: async name => {
+    const response = await api.post('/demo/' + name);
+    if (import.meta.env.LOCAL_ROLES) response.data.user.localTest = true;
+    return response;
+  },
   logout:token=>api.post('/auth/logout',{}, {headers:{Authorization:'Bearer '+token},timeout:4000}),
   
   signup: (userData) => 

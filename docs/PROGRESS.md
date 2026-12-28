@@ -1,5 +1,11 @@
 # ResilienceHub progress
 
+## Local role testing from the frontend
+
+Frontend `npm run dev` now presents all eight test roles on /login, with a credentials switch. The first click starts a temporary loopback MongoDB replica set and a separate demo API in Vite. The binary download requires internet access on first use. Restarting Vite resets the sample workspace. Use `npm run dev:api` for regular sign-in only.
+
+Verified frontend lint, production build and credentials-only production login. From frontend, `node ../backend/test/roles.cjs --local` passed in Linux Chromium with an existing local MongoDB binary, covering all eight dashboards, three screen widths, keyboard login, accessibility scans, foreign origin denial and offline field replay. Windows and initial binary download still need native verification.
+
 ## Windows frontend startup
 
 Run `npm run dev` separately in backend and frontend for regular login. Frontend starts Vite directly without Bash, WSL or Docker and proxies /api to localhost port 5000. The root demo still uses Bash and Docker via frontend `dev:demo`. Verified the committed npm scripts and Vite proxy configuration. Runtime testing remains pending because the cloud executor was unavailable.

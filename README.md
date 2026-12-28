@@ -10,6 +10,14 @@ Built by Team HackNet AI.
 
 Read the [Phase 4 access and migration guide](docs/SECURITY.md) before deployment. Provide a private random JWT_SECRET of at least 32 characters and a separate MFA_KEY for administrator TOTP. Sign in again after upgrading. Use Manage access to invite or suspend users and Operations to assign response permissions.
 
+## Test roles on Windows, macOS or Linux
+
+Use Node 24. Install dependencies once with `npm --prefix backend ci` and `npm --prefix frontend ci --include=dev` from the repository root. Run `npm run dev` inside **frontend** and visit http://127.0.0.1:5173/login. Choose any of the eight test roles. Sign out to switch roles.
+
+The first selection downloads a MongoDB binary if needed. A temporary loopback replica set and randomly generated session key isolate the test dashboards from configured accounts. Use synthetic data only. Restarting Vite resets the test database. No Bash, WSL or Docker is needed for this mode.
+
+For regular credentials start `npm run dev` inside **backend** in a second terminal and choose **Sign in with email instead**. Use `npm run dev:api` inside frontend for credentials only. Regular production builds omit the test login.
+
 ## Run the local demo
 
 Use Node.js 24, npm, Bash, and Docker with Linux containers. Run these commands from the project root on a fresh checkout.
