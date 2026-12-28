@@ -30,7 +30,25 @@ const start = require('../demo');
       page.on('pageerror', (e) => errors.push(e.message));
       page.setDefaultTimeout(10000);
       await page.goto('http://127.0.0.1:5173/login');
-      await page.getByRole('button', { name: label, exact: true }).click();
+      const picker = page.getByRole('group', { name: 'Test roles' });
+      await picker.waitFor();
+      assert.equal(await picker.getByRole('button').count(), 8);
+      if (label === 'Super administrator') {
+        for (const width of [1440, 768, 375]) {
+          await page.setViewportSize({ width, height: 850 });
+          await page.evaluate(() => document.fonts.ready);
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+          if (process.env.LAYOUT_DIR)
+            await page.screenshot({
+              path: process.env.LAYOUT_DIR + '/login' + width + '.png',
+              fullPage: true
+            });
+        }
+        await page.getByRole('button', { name: 'Sign in with email instead' }).click();
+        await page.locator('#email').waitFor();
+        await page.getByRole('button', { name: 'Back to test roles' }).click();
+      }
+      await picker.getByRole('button', { name: label, exact: true }).press('Enter');
       await page.getByRole('heading', { name: title, exact: true }).first().waitFor();
       await page.locator('.report-grid button').first().waitFor();
       for (const width of [375, 768, 1440]) {

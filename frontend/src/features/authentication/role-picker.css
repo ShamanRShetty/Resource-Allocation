@@ -1,0 +1,107 @@
+main .auth-frame.role-mode {
+  grid-template-columns: 40% minmax(0, 1fr);
+}
+.role-mode .auth-form {
+  padding: 36px 5%;
+}
+.role-mode .auth-form > div {
+  width: min(100%, 700px);
+  min-width: 0;
+}
+.demo-tag,
+.role-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mint-tint);
+  color: var(--teal);
+}
+.demo-tag {
+  padding: 6px 10px;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 6px;
+  margin-bottom: 16px;
+}
+.role-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.role-picker button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  min-height: 88px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--muted);
+  text-align: left;
+}
+.role-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+.role-picker button:nth-child(-n + 2) .role-icon,
+.role-picker button:nth-last-child(-n + 2) .role-icon {
+  background: var(--surface-muted);
+  color: var(--link);
+}
+.role-picker strong {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.role-picker small {
+  display: block;
+  font-size: 13px;
+  margin-top: 3px;
+}
+.role-picker button:is(:hover, :focus-visible):enabled {
+  border-color: var(--link);
+  background: var(--paper);
+}
+.role-picker button:disabled {
+  cursor: wait;
+}
+.auth-form .login-switch {
+  margin-top: 20px;
+  min-height: 44px;
+  color: var(--link);
+  font-size: 14px;
+  font-weight: 600;
+}
+.login-switch:hover {
+  text-decoration: underline;
+}
+@media (max-width: 1120px) {
+  .auth-frame.role-mode {
+    display: block;
+  }
+  .role-mode .auth-art {
+    display: none;
+  }
+  .role-mode .auth-form {
+    min-height: calc(100dvh - 76px);
+  }
+}
+@media (max-width: 680px) {
+  .role-picker {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .role-picker button {
+    padding: 10px 12px;
+    min-height: 68px;
+  }
+  .role-mode .auth-form {
+    padding: 24px 5%;
+  }
+}
