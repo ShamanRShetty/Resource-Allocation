@@ -23,6 +23,13 @@ function entity(name, fields, { base, global, unique, geo, lookup } = {}) {
     schema.index({ ...prefix, [unique]: 1 }, { unique: true, partialFilterExpression: { archivedAt: null } });
   if (lookup) schema.index({ ...prefix, [lookup]: 1, createdAt: -1 });
   if (geo) schema.index({ [geo]: '2dsphere' });
+  if (name === 'Household') {
+    for (const key of ['identity', 'cardToken', 'registrationKey']) {
+      schema.index({ [key]: 1 }, { unique: true, sparse: true });
+    }
+    for (const key of ['nameKey', 'phone', 'verified'])
+      schema.index({ ...prefix, archivedAt: 1, [key]: 1, _id: -1 });
+  }
   return model(name, schema);
 }
 const models = {
@@ -66,12 +73,35 @@ const models = {
   ),
   households: entity(
     'Household',
-    { householdId: String, camp: { type: Schema.Types.ObjectId, ref: 'ReliefCamp' } },
+    {
+      reviewRequested: Boolean,
+      identity: String,
+      cardToken: String,
+      registrationKey: String,
+      registrationDigest: String,
+      nameKey: String,
+      mode: String,
+      place: String,
+      shelter: String,
+      accessibility: String,
+      medicalHelp: String,
+      housing: String,
+      identityConsentAt: Date,
+      householdId: String,
+      camp: { type: Schema.Types.ObjectId, ref: 'ReliefCamp' }
+    },
     { base: Beneficiary, unique: 'householdId', lookup: 'camp' }
   ),
   members: entity(
     'HouseholdMember',
-    { household: ref('Household'), name: String, age: Number, relationship: String, needs: [String] },
+    {
+      household: ref('Household'),
+      name: String,
+      age: Number,
+      ageGroup: String,
+      relationship: String,
+      needs: [String]
+    },
     { lookup: 'household' }
   ),
   assessments: entity(

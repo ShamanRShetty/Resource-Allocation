@@ -1,9 +1,11 @@
+import Wizard from '../households/registry/Wizard';
+import Directory from '../households/registry/Directory';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Modal } from '@/components/ui/Kit';
 import { toast } from '@/components/ui/feed_back';
-import { pending, enqueue, replay } from '@/offline/scopedQueue';
+import { pending, replay } from '@/offline/scopedQueue';
 import api from '@/services/api';
 const labels = {
   register: 'Register household',
@@ -21,26 +23,9 @@ const labels = {
   stock: 'Add stock'
 };
 const needsHousehold = ['damage', 'duplicate', 'distribute'];
-async function scan(file) {
-  const { default: decode } = await import('jsqr');
-  const image = await createImageBitmap(file);
-  const canvas = document.createElement('canvas');
-  const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
-  canvas.width = image.width * scale;
-  canvas.height = image.height * scale;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-  image.close();
-  const result = decode(
-    ctx.getImageData(0, 0, canvas.width, canvas.height).data,
-    canvas.width,
-    canvas.height
-  );
-  if (!result?.data || result.data.length > 256)
-    throw Error('No household QR found. Try another photo or enter the ID.');
-  return result.data;
-}
-export default function Actions({ context, data, open, camp }) {
+export default function Actions({ context, data, camp }) {
+  const [, navigate] = useSearchParams();
+  const show = (household) => navigate({ response: context._id, household });
   const [kind, set] = useState('');
   const client = useQueryClient();
   const params = { disaster: context.disaster._id, organization: context.organization._id };
@@ -48,7 +33,7 @@ export default function Actions({ context, data, open, camp }) {
   const writable = data.allowed.includes('distribute');
   const queue = useQuery({
     queryKey: ['operations', 'queue', context._id],
-    enabled: field,
+    enabled: field || writable,
     networkMode: 'always',
     queryFn: async () => (await pending(context)).length
   });
@@ -65,27 +50,7 @@ export default function Actions({ context, data, open, camp }) {
     networkMode: 'always',
     mutationFn: async (form) => {
       const body = Object.fromEntries(form);
-      if (kind === 'scan' || kind === 'search') {
-        open('Registered households', kind === 'scan' ? await scan(body.photo) : body.householdId.trim());
-        return;
-      }
-      if (kind === 'register') {
-        const { longitude, latitude, ...rest } = body;
-        const record = {
-          ...rest,
-          familySize: Number(body.familySize),
-          dependents: Number(body.dependents),
-          vulnerabilityScore: Number(body.vulnerabilityScore),
-          location: { type: 'Point', coordinates: [Number(longitude), Number(latitude)] }
-        };
-        if (record.dependents > record.familySize) throw Error('Dependents cannot exceed household size.');
-        if (!record.camp) delete record.camp;
-        if (!navigator.onLine) {
-          await enqueue(context, 'households', record);
-          return 'Queued on this device';
-        }
-        await api.post('/operations/households', record, { params });
-      } else if (kind === 'stock') {
+      if (kind === 'stock') {
         if (!body.expiryDate) delete body.expiryDate;
         await api.post(
           '/operations/resources',
@@ -113,7 +78,9 @@ export default function Actions({ context, data, open, camp }) {
   });
   const choices = [
     ...(writable ? ['register'] : []),
-    ...(field || writable ? ['search', 'scan'] : []),
+    ...(field || writable || ['ngo_coordinator', 'disaster_admin'].includes(data.role)
+      ? ['search', 'scan']
+      : []),
     ...data.allowed.filter((k) => labels[k]),
     ...(data.allowed.includes('incoming') ? ['stock'] : [])
   ];
@@ -155,7 +122,7 @@ export default function Actions({ context, data, open, camp }) {
   );
   return (
     <>
-      {field && (
+      {(field || writable) && (
         <div className="card flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2>Synchronization centre</h2>
@@ -183,129 +150,130 @@ export default function Actions({ context, data, open, camp }) {
       ) : (
         buttons
       )}
-      {kind && (
-        <Modal
-          title={labels[kind]}
-          close={() => {
-            if (!save.isPending) set('');
+      {kind === 'register' ? (
+        <Wizard
+          context={context}
+          camps={data.camps}
+          camp={camp}
+          close={() => set('')}
+          done={(result) => {
+            set('');
+            refresh();
+            if (result) {
+              if (result.duplicate) toast('Possible duplicate sent for supervisor review');
+              show(result.id);
+            } else toast('Registration queued on this device');
           }}
-        >
-          <form
-            className="report-form space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              save.mutate(new FormData(e.currentTarget));
+        />
+      ) : ['search', 'scan'].includes(kind) ? (
+        <Directory
+          response={context._id}
+          camps={data.camps}
+          scan={kind === 'scan'}
+          close={() => set('')}
+          show={show}
+        />
+      ) : (
+        kind && (
+          <Modal
+            title={labels[kind]}
+            close={() => {
+              if (!save.isPending) set('');
             }}
           >
-            {['search', 'register'].includes(kind) && (
-              <label>
-                Household ID
-                <input required pattern=".*\S.*" maxLength={256} name="householdId" />
-              </label>
-            )}
-            {kind === 'scan' && (
-              <label>
-                Photo of QR containing the household ID
-                <input required type="file" accept="image/*" capture="environment" name="photo" />
-              </label>
-            )}
-            {kind === 'register' && (
-              <>
+            <form
+              className="report-form space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                save.mutate(new FormData(e.currentTarget));
+              }}
+            >
+              {['emergency', 'task', 'request'].includes(kind) && options('Camp', 'camp', data.camps)}
+              {needsHousehold.includes(kind) && (
                 <label>
-                  Name
-                  <input required name="name" />
+                  Household ID
+                  <input required pattern=".*\S.*" name="household" />
                 </label>
-                {num('Family size', 'familySize', 1)}
-                {num('Dependents', 'dependents')}
-                {num('Assessed vulnerability score', 'vulnerabilityScore', 0, 100)}
-                {num('Longitude', 'longitude', -180, 180, 'any')}
-                {num('Latitude', 'latitude', -90, 90, 'any')}
-              </>
-            )}
-            {['register', 'emergency', 'task', 'request'].includes(kind) &&
-              options('Camp', 'camp', data.camps, kind === 'register')}
-            {needsHousehold.includes(kind) && (
-              <label>
-                Household ID
-                <input required pattern=".*\S.*" name="household" />
-              </label>
-            )}
-            {kind === 'task' &&
-              options(
-                'Volunteer',
-                'assignee',
-                data.volunteers.filter((v) => v.user).map((v) => v.user)
               )}
-            {['request', 'distribute'].includes(kind) &&
-              options(
-                'Supply',
-                'resource',
-                data.resources.map((r) => ({ ...r, name: r.name + ' · ' + r.available + ' ' + r.unit }))
+              {kind === 'task' &&
+                options(
+                  'Volunteer',
+                  'assignee',
+                  data.volunteers.filter((v) => v.user).map((v) => v.user)
+                )}
+              {['request', 'distribute'].includes(kind) &&
+                options(
+                  'Supply',
+                  'resource',
+                  data.resources.map((r) => ({ ...r, name: r.name + ' · ' + r.available + ' ' + r.unit }))
+                )}
+              {kind === 'stock' && (
+                <>
+                  {options('Warehouse', 'warehouse', data.warehouses)}
+                  <label>
+                    Supply name
+                    <input name="name" required />
+                  </label>
+                  <label>
+                    Category
+                    <select name="type">
+                      {[
+                        'food',
+                        'water',
+                        'shelter',
+                        'medicine',
+                        'clothing',
+                        'hygiene',
+                        'equipment',
+                        'cash',
+                        'other'
+                      ].map((t) => (
+                        <option key={t}>{t}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Unit
+                    <input required name="unit" />
+                  </label>
+                  {num('Low stock threshold', 'minimumStock')}
+                  <label>
+                    Expiry date
+                    <input type="date" name="expiryDate" />
+                  </label>
+                </>
               )}
-            {kind === 'stock' && (
-              <>
-                {options('Warehouse', 'warehouse', data.warehouses)}
+              {['request', 'distribute', 'stock'].includes(kind) && num('Quantity', 'quantity', 1)}
+              {['task', 'damage', 'emergency', 'duplicate', 'discrepancy', 'incoming', 'outgoing'].includes(
+                kind
+              ) && (
                 <label>
-                  Supply name
-                  <input name="name" required />
+                  {kind === 'task' ? 'Instructions' : 'Details'}
+                  <textarea name="note" className="w-full" required maxLength={300} />
                 </label>
-                <label>
-                  Category
-                  <select name="type">
-                    {[
-                      'food',
-                      'water',
-                      'shelter',
-                      'medicine',
-                      'clothing',
-                      'hygiene',
-                      'equipment',
-                      'cash',
-                      'other'
-                    ].map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Unit
-                  <input required name="unit" />
-                </label>
-                {num('Low stock threshold', 'minimumStock')}
-                <label>
-                  Expiry date
-                  <input type="date" name="expiryDate" />
-                </label>
-              </>
-            )}
-            {['request', 'distribute', 'stock'].includes(kind) && num('Quantity', 'quantity', 1)}
-            {['task', 'damage', 'emergency', 'duplicate', 'discrepancy', 'incoming', 'outgoing'].includes(
-              kind
-            ) && (
-              <label>
-                {kind === 'task' ? 'Instructions' : 'Details'}
-                <textarea name="note" className="w-full" required maxLength={300} />
-              </label>
-            )}
-            {kind === 'emergency' && (
-              <p>This sends a report to response managers. Contact emergency services for immediate help.</p>
-            )}
-            {kind === 'task' && !data.volunteers.some((v) => v.user) && (
-              <p>No volunteer assigned. Ask an administrator to add a volunteer membership.</p>
-            )}
-            {((kind === 'stock' && !data.warehouses.length) ||
-              (['task', 'request', 'emergency'].includes(kind) && !data.camps.length)) && (
-              <Link to={'/operations?response=' + context._id}>Manage locations in Operations</Link>
-            )}
-            {['request', 'distribute'].includes(kind) && !data.resources.length && (
-              <p>Ask a warehouse manager to add stock first.</p>
-            )}
-            {save.isError && <p role="alert">{save.error.response?.data?.message || save.error.message}</p>}
-            <Button type="submit" disabled={save.isPending}>
-              {save.isPending ? 'Working…' : labels[kind]}
-            </Button>
-          </form>
-        </Modal>
+              )}
+              {kind === 'emergency' && (
+                <p>
+                  This sends a report to response managers. Contact emergency services for immediate help.
+                </p>
+              )}
+              {kind === 'task' && !data.volunteers.some((v) => v.user) && (
+                <p>No volunteer assigned. Ask an administrator to add a volunteer membership.</p>
+              )}
+              {((kind === 'stock' && !data.warehouses.length) ||
+                (['task', 'request', 'emergency'].includes(kind) && !data.camps.length)) && (
+                <Link to={'/operations?response=' + context._id}>Manage locations in Operations</Link>
+              )}
+              {['request', 'distribute'].includes(kind) && !data.resources.length && (
+                <p>Ask a warehouse manager to add stock first.</p>
+              )}
+              {save.isError && <p role="alert">{save.error.response?.data?.message || save.error.message}</p>}
+              <Button type="submit" disabled={save.isPending}>
+                {save.isPending ? 'Working…' : labels[kind]}
+              </Button>
+            </form>
+          </Modal>
+        )
       )}
     </>
   );

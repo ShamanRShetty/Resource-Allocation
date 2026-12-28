@@ -1,3 +1,4 @@
+import { confirmFaceConsent } from '../households/consent';
 import SyncButton from '@/offline/SyncButton';
 import { useRegistration } from './useRegistration';
 import RegistrationCamera from './RegistrationCamera';
@@ -67,7 +68,12 @@ export default function Register() {
               <NeedsPicker {...needsPicker} />
             </section>
             <section className="card">
-              <RegistrationCamera {...registrationCamera} />
+              <RegistrationCamera
+                {...registrationCamera}
+                startCamera={async () => {
+                  if (await confirmFaceConsent()) registrationCamera.startCamera();
+                }}
+              />
               <LocationFields {...locationFields} />
             </section>
           </div>

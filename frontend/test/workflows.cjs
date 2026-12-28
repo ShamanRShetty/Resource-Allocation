@@ -58,6 +58,7 @@ const assert = require('node:assert/strict');
     assert.equal(await page.getByText('Recalculate All').count(), 0);
     await page.goto('/field-worker');
     await page.getByText('Open Camera').click();
+    await page.getByRole('button',{name:'Consent confirmed'}).click();
     await page.waitForFunction(() => document.querySelector('video')?.videoWidth > 0);
     await page.getByRole('button', { name: 'Capture', exact: true }).click();
     await page.locator('img[alt=Captured]').waitFor();
@@ -66,6 +67,7 @@ const assert = require('node:assert/strict');
     await page.getByText(/Beneficiary queued for sync/).waitFor();
     await page.goto('/register');
     await page.getByRole('button', { name: 'Start Camera' }).click();
+    await page.getByRole('button',{name:'Consent confirmed'}).click();
     await page.getByRole('button', { name: 'Capture Photo' }).click();
     await page.getByText('Photo captured').waitFor();
     // Synthetic camera and match responses exercise the browser contract only.
@@ -88,6 +90,7 @@ const assert = require('node:assert/strict');
     assert.ok(await page.getByRole('button',{name:'Manual Override'}).isDisabled());
     for (const expected of [/Biometric verification failed/, /Live Face Match/]) {
       await page.getByRole('button',{name:'Verify with Face Scan'}).click();
+    await page.getByRole('button',{name:'Consent confirmed'}).click();
       await page.waitForFunction(()=>document.querySelector('video')?.videoWidth > 0);
       await page.getByRole('button',{name:'Capture & Verify'}).click();
       await page.getByText(expected).first().waitFor();

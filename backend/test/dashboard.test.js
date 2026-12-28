@@ -120,6 +120,77 @@ test('membership dashboards, inventory, volunteer work and private donor reports
   const report = await call('donor', null, 200, { detail: 'Donation history' });
   assert.equal(report.records.length, 1);
   assert.ok(!report.records[0].donor);
+  const registry = (key, body, status = body ? 201 : 200, query = {}, suffix = '') =>
+    call(key, body, status, query, '/dashboard/households' + suffix);
+  const form = {
+    operationId: randomUUID(),
+    mode: 'detailed',
+    name: 'Test family',
+    familySize: 4,
+    dependents: 2,
+    phone: '',
+    place: '',
+    camp,
+    medicalHelp: 'Medication',
+    housing: 'home_damaged',
+    accessibility: 'Ramp',
+    shelter: 'Tent',
+    consent: false,
+    needs: ['water'],
+    priority: 'critical',
+    members: [{ name: 'Example', ageGroup: 'adult', relationship: 'Head' }]
+  };
+  await registry('warehouse', null, 403);
+  await registry('field', { ...form, camp: other.id }, 404);
+  const created = await registry('field', form);
+  assert.equal((await registry('field', form)).id, created.id);
+  await registry('field', { ...form, name: 'Changed' }, 409);
+  const suffix = '/' + created.id;
+  const profile = () => registry('field', null, 200, {}, suffix);
+  const first = await profile();
+  assert.equal(first.members.length, 1);
+  assert.equal(first.row.scoreBreakdown.damage, 10);
+  assert.ok(!first.row.biometric);
+  const lookup = (token) => registry('field', null, 200, { token });
+  assert.equal((await lookup(first.row.cardToken)).rows.length, 1);
+  await registry('field', { kind: 'card' }, 200, {}, suffix);
+  assert.equal((await lookup(first.row.cardToken)).rows.length, 0);
+  assert.equal((await profile()).row.identity, first.row.identity);
+  await registry('field', { kind: 'manual' }, 200, {}, suffix);
+  assert.equal((await profile()).row.reviewRequested, true);
+  await call('ngo', { kind: 'verify', household: created.id });
+  assert.equal((await profile()).row.reviewRequested, false);
+  await registry(
+    'field',
+    { kind: 'member', name: 'New member', relationship: 'Child', ageGroup: 'child' },
+    200,
+    {},
+    suffix
+  );
+  assert.equal((await profile()).members.length, 2);
+  const edit = {
+    kind: 'edit',
+    revision: 3,
+    support: { shelter: 'East camp', medicalHelp: '', accessibility: 'Ramp', housing: 'intact' },
+    phone: '',
+    name: 'Test family',
+    familySize: 5,
+    dependents: 2,
+    camp,
+    place: '',
+    needs: ['food'],
+    priority: 'medium'
+  };
+  await registry('field', edit, 200, {}, suffix);
+  await registry('field', edit, 409, {}, suffix);
+  assert.equal((await profile()).row.familySize, 5);
+  assert.equal((await profile()).row.scoreBreakdown.damage, 0);
+  assert.equal((await profile()).row.scoreBreakdown.medical, 0);
+  await registry('field', { kind: 'face', consent: false, image: '' }, 400, {}, suffix);
+  assert.equal((await registry('field', { name: form.name, phone: '' }, 200, {}, '/check')).duplicate, true);
+  assert.equal((await registry('field', { ...form, operationId: randomUUID() })).duplicate, true);
+  assert.equal(value(await call('auditor'), 'Duplicate reviews'), 1);
+  assert.match((await call('auditor')).ledger, /Verified/);
   await m.memberships.updateOne({ _id: a.field.membership.id }, { $set: { archivedAt: new Date() } });
   await call('field', null, 403);
   await call('field', { kind: 'emergency', camp, note: 'Road blocked' }, 403);

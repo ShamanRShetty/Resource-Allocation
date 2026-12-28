@@ -184,3 +184,17 @@ References are 24-character hexadecimal IDs. Dates accept YYYY-MM-DD or ISO UTC 
 | approve, complete, review, resolve, receive | parent (original event ID) |
 
 Use MongoDB IDs in relationships, a positive integer quantity and 1–300 characters for note. Scoped Operations now accepts households in replay and optional minimumStock and expiryDate on resources. See [calculations and workflows](DASHBOARDS.md).
+
+## Household registry
+
+All routes below use /api/dashboard/households and require a response query parameter equal to an active membership ID. Only field worker, disaster administrator and coordinator memberships can access profiles. Writes require write access and a response that is not closed. See [field workflow](HOUSEHOLDS.md).
+
+| Method | Suffix | Purpose |
+|---|---|---|
+| GET | base | Return rows and more. Optional q, token, camp, verified (yes or no) and one-based page |
+| GET | /:key | Fetch a scoped profile by MongoDB household ID, including permitted actions and bounded histories |
+| POST | /check | Check name and phone for a potential duplicate. No matching personal data returned |
+| POST | base | Submit the validated emergency or detailed registration with operationId UUID. Returns id and reference, with duplicate flag on first creation |
+| POST | /:key | Use kind edit with revision and updated household fields, member with optional member ID, card to issue or rotate, manual to request review, or face with explicit consent and image |
+
+The existing dashboard verify and review actions record supervisor decisions. The creation contract and allowed enums are defined in backend/src/modules/households/registry.js. Reuse of a registration key with different content returns 409.

@@ -1,5 +1,15 @@
 # ResilienceHub progress
 
+## Phase 7 · household management
+
+Built on user commit 43bdb79 on `resiliencehub-local-testing`. Read [Household management](HOUSEHOLDS.md) before testing or extending this workflow.
+
+- Dashboard registration now supports emergency and detailed intake, validated steps, response-bound IndexedDB drafts, resume, review, duplicate warnings and offline replay. The server writes the household, roster, assessment, score and response events transactionally. Legacy beneficiary data remains in place.
+- Added filtered search, profile links, member and support edits, supervisor review, activity and aid histories, rotating opaque QR cards, printing, download, camera and file scanning. Reused scoring and biometric utilities. Face capture requires consent. An unsuccessful scoped check requests manual review and does not block emergency aid.
+- Added i18next and an English registry catalog. Regional catalogs are discovered from frontend/src/locales. Existing pages have not been fully translated.
+- Verified server replay, scope denial, duplicate detection, edits, member changes, manual review, QR rotation and audit integrity. The disposable local browser walkthrough covers all eight roles, offline draft resume and sync, online detailed registration, QR upload and a synthetic camera stream. Legacy camera workflows and the 17-route production walkthrough passed. The Docker replica initially exhausted file descriptors. After restarting with a higher running limit, all 19 backend tests passed. Use the 8192 soft limit from scripts/mongo.sh for local test containers.
+- Physical camera, printer and live biometric accuracy remain unverified. Fresh application startup, card issuance, search and profile edits need connectivity. Test accounts under the temporary Vite sandbox must synchronize before restarting. The scoped roster and history limits are documented in the household guide.
+
 ## Test database startup follow-up
 
 The standalone frontend checks backend dependencies up front, detects local MongoDB executables including Windows Community Server installations, and allows 20 minutes for first login. Download verification stays enabled when an intermediary omits Content-Length. The login form distinguishes package, runtime, download and filesystem failures.

@@ -14,12 +14,14 @@ const start = require('../demo');
       server = await createServer({ configFile: 'vite.local.mjs' });
       await server.listen();
       const denied = await fetch('http://127.0.0.1:5173/api/local-test/demo/admin', {
-        method: 'POST', headers: { Origin: 'https://example.invalid' }
+        method: 'POST',
+        headers: { Origin: 'https://example.invalid' }
       });
       assert.equal(denied.status, 403);
-    } else server = process.argv.includes('--dev')
-      ? await (await import('../../frontend/dev.mjs')).startDev(dbName)
-      : await start(dbName);
+    } else
+      server = process.argv.includes('--dev')
+        ? await (await import('../../frontend/dev.mjs')).startDev(dbName)
+        : await start(dbName);
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' });
     const roles = {
       'Super administrator': 'Administrator',
@@ -83,24 +85,86 @@ const start = require('../demo');
       if (label === 'Field worker') {
         await page.getByRole('button', { name: 'Register household' }).click();
         const dialog = page.getByRole('dialog');
-        for (const [name, value] of Object.entries({
-          name: 'Sample household',
-          householdId: 'H1',
-          familySize: '4',
-          dependents: '2',
-          longitude: '75',
-          latitude: '12',
-          vulnerabilityScore: '83'
-        }))
-          await dialog.locator('[name=' + name + ']').fill(value);
+        const click = (name, root = dialog) => root.getByRole('button', { name, exact: true }).click();
+        await dialog.locator('[name=name]').fill('Sample household');
+        await dialog.locator('[name=place]').fill('North road');
+        await dialog.locator('[name=familySize]').fill('4');
+        await click('Next');
+        await page.keyboard.press('Escape');
+        await click('Register household', page);
+        await click('Resume registration');
+        await dialog.getByLabel('Water', { exact: true }).check();
+        await click('Next');
         await page.context().setOffline(true);
-        await dialog.getByRole('button', { name: 'Register household' }).click();
+        await click('Submit registration');
         await page.getByText('1 pending in this response').waitFor();
         await page.context().setOffline(false);
         await page.getByRole('button', { name: 'Sync now' }).click();
         await page.getByText('0 pending in this response').waitFor();
         await page.locator('.report-grid button').filter({ hasText: 'Registered households' }).click();
-        await page.getByText('Sample household').waitFor();
+        await page.getByText('Sample household').first().waitFor();
+        await click('Register household', page);
+        await click('Detailed');
+        await dialog.locator('[name=name]').fill('Sample household');
+        await dialog.locator('[name=place]').fill('River road');
+        await click('Next');
+        await dialog.getByLabel('Current shelter').fill('Community hall');
+        await click('Next');
+        await click('Next');
+        await dialog.getByText(/Possible duplicate/).waitFor();
+        if (process.env.LAYOUT_DIR) await page.screenshot({ path: process.env.LAYOUT_DIR + '/review.png' });
+        await click('Submit registration');
+        const image = page.locator('.print-card');
+        await image.waitFor();
+        if (process.env.LAYOUT_DIR)
+          await page.screenshot({ path: process.env.LAYOUT_DIR + '/household.png', fullPage: true });
+        const png = Buffer.from((await image.getAttribute('src')).split(',')[1], 'base64');
+        await click('Edit household', page);
+        await dialog.locator('[name=name]').fill('Updated household');
+        await click('Save changes');
+        await page.getByRole('heading', { name: 'Updated household' }).waitFor();
+        await click('Back to dashboard', page);
+        await click('Search household', page);
+        await dialog
+          .getByLabel('Upload QR image')
+          .setInputFiles({ name: 'card.png', mimeType: 'image/png', buffer: png });
+        await page.waitForFunction(
+          () => document.querySelector('[role=dialog] input:not([type=file])')?.value.length === 36
+        );
+        await dialog.locator('.hh-row').filter({ hasText: 'Updated household' }).click();
+        await image.waitFor();
+        // Exercise the live scanner with a synthetic stream of the generated card.
+        await page.evaluate(async () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 840;
+          canvas.height = 480;
+          const img = document.querySelector('.print-card');
+          await img.decode();
+          canvas.getContext('2d').drawImage(img, 0, 0);
+          navigator.mediaDevices.getUserMedia = async () => {
+            const stream = canvas.captureStream(5);
+            const timer = setInterval(() => {
+              if (!stream.active) clearInterval(timer);
+              else canvas.getContext('2d').drawImage(img, 0, 0);
+            }, 200);
+            return stream;
+          };
+        });
+        await click('Back to dashboard', page);
+        page.setDefaultTimeout(15000);
+        await click('Scan QR card', page);
+        await page.waitForFunction(
+          () => document.querySelector('[role=dialog] input:not([type=file])')?.value.length === 36
+        );
+        await dialog.locator('.hh-row').filter({ hasText: 'Updated household' }).click();
+        await image.waitFor();
+        await click('Replace lost card', page);
+        await click('Replace lost card');
+        await page.waitForFunction(
+          (src) =>
+            document.querySelector('.print-card')?.src && document.querySelector('.print-card').src !== src,
+          'data:image/png;base64,' + png.toString('base64')
+        );
       }
       assert.deepEqual(errors, []);
       await page.close();

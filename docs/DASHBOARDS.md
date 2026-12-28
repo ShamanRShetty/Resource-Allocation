@@ -31,7 +31,7 @@ On a normal deployment, an administrator issues an invitation or **Manage access
 
 1. In the administrator account, use Operations to add a camp and an open warehouse with a manager. Select the same disaster and organization in every staff account.
 2. As warehouse manager, add stock with its unit, low-stock threshold and optional expiry date. Record a dispatch and confirm its delivery from Outgoing dispatches. Shipment logs track status separately from physical stock adjustments.
-3. As field worker, register a household using its issued ID, assessed score and coordinates. Use the exact ID in search or photograph a QR encoding the plain ID. Photos are decoded locally. Matching an ID does not authenticate the person. The separate legacy biometric workflow is unchanged.
+3. As field worker, choose **Register household**. Use [emergency or detailed registration](HOUSEHOLDS.md), then find the household by printed reference, name, phone or opaque card QR. The QR identifies a record for lookup only. The legacy biometric rules are separate.
 4. While the dashboard is open, disconnect and register another household. Reconnect and use Sync now. Registration uses the existing membership and owner-bound IndexedDB queue and receipt. A fresh response selection requires connectivity. Distribution and incident reports require the server. Emergency reports go to the response team and do not contact emergency services.
 5. Request supplies for a camp. The coordinator can use Pending approvals to approve a request, review incidents, confirm household verification, or assign a task with a camp and instructions. Volunteers complete only their own tasks. Approval closes a request without issuing stock. Use Distribute aid for actual issuance.
 6. Report a stock discrepancy or flag a duplicate. As auditor, inspect the response ledger and open reviews. A coordinator or disaster administrator can close reviews individually. These actions do not merge or delete records.
@@ -48,7 +48,7 @@ Dates include both endpoints in UTC. Household filters use registration creation
 | Active disasters | Distinct accessible disaster IDs with active status across the user's current memberships |
 | Registered households and population | Count scoped households and sum familySize once per household |
 | Served, unserved and coverage | Count aidReceived true and all remaining households separately. Divide served by registered and round to a whole percent. No denominator shows an empty state |
-| Critical and pending verification | Count vulnerabilityScore at least 80 and count verified other than true, independently |
+| Critical and pending verification | Count vulnerabilityScore at least 80 and count households with verified other than true or a manual review request, independently |
 | Assigned operations and camps | Accessible disaster and organization pairs in the selector. Count nonarchived camp records in the selection |
 | Camp occupancy and capacity | Sum reported occupancy and capacity separately across matching camps, independent of household counts |
 | Available inventory | Count lots with positive usable balance. Balance is max(0, quantity − reservedQuantity − distributedQuantity), zero for damaged, expired, in-transit or distributed stock. Drill down for quantities in their native units |

@@ -33,7 +33,9 @@ export async function replay(context) {
   for (const record of await pending(context)) {
     const { organization, disaster, ...body } = record;
     if (identity(context)[0] !== body.owner) throw Error('Sign in again');
-    await api.post('/operations/replay', body, { params: { organization, disaster } });
+    if (record.kind === 'registry')
+      await api.post('/dashboard/households', record.data, { params: { response: record.membership } });
+    else await api.post('/operations/replay', body, { params: { organization, disaster } });
     await db.delete('pending', body.operationId);
   }
 }

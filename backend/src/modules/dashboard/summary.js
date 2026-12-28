@@ -215,7 +215,7 @@ module.exports = async function summary({ query, user }) {
       households('Served', { aidReceived: true });
       households('Unserved', { aidReceived: { $ne: true } });
       households('Critical cases', { vulnerabilityScore: { $gte: 80 } });
-      households('Pending verification', { verified: { $ne: true } });
+      households('Pending verification', { $or: [{ verified: { $ne: true } }, { reviewRequested: true }] });
       const camps = [{ $match: { ...active, ...(camp && { _id: site.camp }) } }];
       for (const [label, sum] of [
         ['Assigned camps', 1],

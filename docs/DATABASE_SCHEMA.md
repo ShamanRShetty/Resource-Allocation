@@ -524,3 +524,7 @@ Declared indexes beyond the primary key
 ResponseEvent stores organization, disaster, actor, acting membership role, kind, at, sequence, previous and hash. Optional camp, household, resource, quantity, assignee, note and parent depend on the event kind. Each scope has a unique sequence, a kind/time lookup index and a sparse unique parent index for single resolution. The dashboard appends linked events instead of editing previous ones. Distribution commits stock, household and event changes together. The response chain starts with an empty predecessor. Legacy ledgers remain separate.
 
 Existing ScopedResource minimumStock and expiryDate are now writable via Operations. No backfill is performed. Restrict access to notes, which can contain sensitive incident details. See [dashboard definitions](DASHBOARDS.md).
+
+## Response household registry
+
+Scoped Household extends its existing schema with a stable identity, rotating cardToken, registrationKey and registrationDigest, normalized nameKey, mode, place, current shelter, housing damage, medical and accessibility information, reviewRequested and identityConsentAt. Sparse unique indexes cover the two UUIDs and operation key. Scoped indexes cover normalized name, phone and verified status. HouseholdMember adds ageGroup. NeedsAssessment retains assessment snapshots. Assistance, duplicate flags, registration, card replacement and verification events use ResponseEvent. Writes share the response transaction and sequencing locks. Older scoped rows require no bulk update. Legacy Beneficiary is unchanged.

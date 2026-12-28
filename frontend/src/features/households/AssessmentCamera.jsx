@@ -1,3 +1,4 @@
+import { confirmFaceConsent } from '../households/consent';
 import { Camera, Trash2, X } from 'lucide-react';
 export default function AssessmentCamera({
   submitting,
@@ -46,7 +47,8 @@ export default function AssessmentCamera({
           <button
             type="button"
             disabled={submitting}
-            onClick={() => {
+            onClick={async () => {
+              if (!(await confirmFaceConsent())) return;
               setError(null);
               setShowCamera(true);
             }}

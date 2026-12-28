@@ -102,18 +102,7 @@ async function post({ user, query, body }) {
   if (!result.success) reject(400, 'Check required fields and quantity');
   const data = result.data;
   return mongoose.connection.transaction(async (session) => {
-    // Serialize the scope log and conflict with concurrent permission and lifecycle edits.
-    for (const [Model, filter] of [
-      [m.disasters, { _id: scope.disaster, phase: { $ne: 'Closed' } }],
-      [m.organizations, { _id: scope.organization, verificationStatus: 'verified' }],
-      [m.memberships, { ...scope, _id: member._id, user: user.id, role: member.role, access: member.access }]
-    ]) {
-      if (
-        !(await Model.updateOne({ ...filter, archivedAt: null }, { $inc: { revision: 1 } }, { session }))
-          .matchedCount
-      )
-        reject(403, 'Response changed');
-    }
+    await lockResponse(scope, member, user, session);
     async function get(Model, filter) {
       const row = await Model.findOne({ ...scope, archivedAt: null, ...filter }).session(session);
       if (!row) reject(404, 'Record unavailable');
@@ -137,7 +126,8 @@ async function post({ user, query, body }) {
       const h = await get(m.households, { _id: data.household });
       entry.camp = h.camp;
       if (kind === 'verify') {
-        if (h.verified) reject(409, 'Already verified');
+        if (h.verified && !h.reviewRequested) reject(409, 'Already verified');
+        h.reviewRequested = false;
         h.verified = true;
         h.verifiedAt = entry.at;
         h.verifiedBy = user.id;
@@ -154,11 +144,28 @@ async function post({ user, query, body }) {
       const resource = await get(m.resources, { _id: data.resource });
       if (kind === 'distribute') await resource.recordDistribution(data.quantity, data.household);
     }
-    const last = await Work.findOne(scope).sort({ sequence: -1 }).session(session);
-    const row = new Work({ ...entry, sequence: (last?.sequence || 0) + 1, previous: last?.hash || '' });
-    row.hash = digest(row);
-    await row.save({ session });
-    return { id: row.id };
+    return appendEvent(scope, entry, session);
   });
 }
-module.exports = { Work, context, verify, post, closes };
+async function lockResponse(scope, member, user, session) {
+  // Serialize the scope log and conflict with concurrent permission and lifecycle edits.
+  for (const [Model, filter] of [
+    [m.disasters, { _id: scope.disaster, phase: { $ne: 'Closed' } }],
+    [m.organizations, { _id: scope.organization, verificationStatus: 'verified' }],
+    [m.memberships, { ...scope, _id: member._id, user: user.id, role: member.role, access: member.access }]
+  ]) {
+    if (
+      !(await Model.updateOne({ ...filter, archivedAt: null }, { $inc: { revision: 1 } }, { session }))
+        .matchedCount
+    )
+      reject(403, 'Response changed');
+  }
+}
+async function appendEvent(scope, entry, session) {
+  const last = await Work.findOne(scope).sort({ sequence: -1 }).session(session);
+  const row = new Work({ ...entry, sequence: (last?.sequence || 0) + 1, previous: last?.hash || '' });
+  row.hash = digest(row);
+  await row.save({ session });
+  return { id: row.id };
+}
+module.exports = { Work, context, verify, post, closes, lockResponse, appendEvent };

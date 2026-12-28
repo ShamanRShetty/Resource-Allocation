@@ -1,3 +1,4 @@
+import { confirmFaceConsent } from '../households/consent';
 import { User, CheckCircle, AlertCircle, Camera, Loader, X, ShieldAlert, FileText } from 'lucide-react';
 export default function RecipientVerification({
   isOnline,
@@ -154,7 +155,9 @@ export default function RecipientVerification({
                     {hasFaceEnrolled ? (
                       <button
                         type="button"
-                        onClick={startCamera}
+                        onClick={async () => {
+                          if (await confirmFaceConsent()) startCamera();
+                        }}
                         disabled={!isOnline || cameraLoading || verifyingBiometric || isPendingReview}
                         className="btn-primary text-sm flex items-center"
                       >

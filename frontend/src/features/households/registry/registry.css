@@ -1,0 +1,109 @@
+.hh-stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  align-content: start;
+}
+.hh-stack > * {
+  min-width: 0;
+}
+.hh-stack label,
+.hh-stack legend {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 550;
+}
+.hh-stack :is(input:not([type='checkbox']), select) {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+  padding: 8px;
+  margin-top: 5px;
+  border: 1px solid var(--border-control);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 8px;
+}
+.hh-stack fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.hh-stack legend {
+  margin-bottom: 8px;
+}
+.hh-stack input[type='checkbox'] {
+  accent-color: var(--action);
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+.hh-stack small,
+.hh-stack dt {
+  color: var(--muted);
+}
+.hh-stack progress {
+  accent-color: var(--teal);
+}
+.hh-grid,
+.hh-pair,
+.hh-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.hh-options label,
+.hh-row {
+  display: block;
+  border: 1px solid var(--line-strong);
+  padding: 12px;
+  border-radius: 10px;
+  text-align: left;
+}
+.hh-options input {
+  margin-right: 8px;
+}
+.hh-stack dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.hh-stack dd {
+  text-align: right;
+  font-weight: 550;
+}
+.hh-stack [role='alert'] {
+  color: var(--warn);
+  font-size: 14px;
+}
+.hh-stack > .action {
+  justify-self: start;
+}
+.print-card {
+  width: 100%;
+  max-width: 480px;
+  border-radius: 14px;
+}
+@media (max-width: 820px) {
+  .hh-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media print {
+  body:has(.print-card) * {
+    visibility: hidden;
+  }
+  body .print-card {
+    visibility: visible;
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100mm;
+    border-radius: 0;
+  }
+}

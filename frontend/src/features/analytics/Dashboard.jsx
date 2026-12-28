@@ -1,3 +1,4 @@
+import Profile from '../households/registry/Profile';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
@@ -62,6 +63,15 @@ export default function Dashboard() {
       </section>
     );
   }
+  if (params.has('household'))
+    return (
+      <Profile
+        key={params.get('household')}
+        id={params.get('household')}
+        context={context}
+        back={() => set({ response: id })}
+      />
+    );
   return <Board key={id} context={context} user={user} />;
 }
 const transitions = {
@@ -184,7 +194,7 @@ function Board({ context, user }) {
               Assigned operation · {context.disaster.name}
             </Link>
           )}
-          {context && <Actions data={data} context={context} open={open} camp={filters.camp} />}
+          {context && <Actions data={data} context={context} camp={filters.camp} />}
           {data.ledger && (
             <div className="card">
               <h2>Response ledger</h2>
@@ -236,6 +246,14 @@ function Board({ context, user }) {
                         <strong>
                           {row.name || row.kind || row.movementType || row.householdId || row._id}
                         </strong>
+                        {(row.householdId || row.household) && data.role !== 'auditor' && (
+                          <Link
+                            className="action secondary"
+                            to={'?response=' + response + '&household=' + (row.household || row._id)}
+                          >
+                            Household profile
+                          </Link>
+                        )}
                         {site && <p>Location · {site.name}</p>}
                         <dl>
                           {Object.entries(row)
