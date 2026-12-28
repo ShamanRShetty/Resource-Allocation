@@ -4,7 +4,9 @@
 
 Use Node 24. Install dependencies once with `npm --prefix backend ci` and `npm --prefix frontend ci --include=dev` from the repository root. Run `npm run dev` inside **frontend** and visit http://127.0.0.1:5173/login. Choose any of the eight test roles. Sign out to switch roles.
 
-The first selection downloads a MongoDB binary if needed. A temporary loopback replica set and randomly generated session key isolate the test dashboards from configured accounts. Use synthetic data only. Restarting Vite resets the test database. No Bash, WSL or Docker is needed for this mode.
+The first selection looks for a local `mongod` executable on PATH or in the standard Windows MongoDB Server 7 or 8 installation folders. To specify another executable, set `MONGOMS_SYSTEM_BINARY` to its absolute path before starting Vite. Only the executable is reused. No existing service or database is opened.
+
+If needed, the first selection downloads MongoDB from fastdl.mongodb.org. On Windows the download is about 600 MB. Leave the frontend terminal open to monitor progress. If downloads are restricted, install MongoDB Community Server 8.0 locally and restart Vite. A temporary loopback replica set and randomly generated session key isolate the test dashboards from configured accounts. Use synthetic data only. Restarting Vite resets the test database. No Bash, WSL or Docker is needed for this mode.
 
 For regular credentials start `npm run dev` inside **backend** in a second terminal and choose **Sign in with email instead**. Use `npm run dev:api` inside frontend for credentials only. Regular production builds omit the test login.
 

@@ -30,7 +30,7 @@ api.interceptors.request.use(
     
     if (import.meta.env.LOCAL_ROLES && (auth?.user?.localTest || config.url.startsWith('/demo/'))) {
       config.baseURL = '/api/local-test';
-      if (config.url.startsWith('/demo/')) config.timeout = 240000;
+      if (config.url.startsWith('/demo/')) config.timeout = 20 * 60 * 1000;
     }
     if (auth?.token && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${auth.token}`;

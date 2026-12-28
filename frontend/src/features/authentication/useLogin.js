@@ -51,7 +51,9 @@ export function useLogin() {
         navigate('/dashboard');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed');
+      setError(err.response?.data?.message || (err.code === 'ECONNABORTED'
+        ? 'Setup is taking longer than expected. Check the frontend terminal for download progress, then retry.'
+        : 'The test workspace is unavailable. Check that the frontend is still running.'));
     } finally {
       setLoading(false);
     }

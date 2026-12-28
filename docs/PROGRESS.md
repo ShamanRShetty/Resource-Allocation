@@ -1,5 +1,11 @@
 # ResilienceHub progress
 
+## Test database startup follow-up
+
+The standalone frontend checks backend dependencies up front, detects local MongoDB executables including Windows Community Server installations, and allows 20 minutes for first login. Download verification stays enabled when an intermediary omits Content-Length. The login form distinguishes package, runtime, download and filesystem failures.
+
+Verified a fresh Linux MongoDB 7.0.24 download and replica startup, frontend lint and build, and both tests in `node --test test/sandbox.test.mjs` from frontend. Windows detection was tested with temporary directory fixtures. The original Windows failure could not be identified from the generic message. If it persists, capture the new error and Node version.
+
 ## Local role testing from the frontend
 
 Frontend `npm run dev` now presents all eight test roles on /login, with a credentials switch. The first click starts a temporary loopback MongoDB replica set and a separate demo API in Vite. The binary download requires internet access on first use. Restarting Vite resets the sample workspace. Use `npm run dev:api` for regular sign-in only.

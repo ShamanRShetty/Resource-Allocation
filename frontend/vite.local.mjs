@@ -1,29 +1,8 @@
-import { randomBytes, randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
+import { startSandbox, startupMessage } from './sandbox.mjs';
 import process from 'node:process';
 import config from './vite.config.js';
 
-const require = createRequire(import.meta.url);
 const localHosts = ['localhost:5173', '127.0.0.1:5173'];
-
-async function startSandbox() {
-  const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
-  const replica = await MongoMemoryReplSet.create({
-    replSet: { count: 1, ip: '127.0.0.1', storageEngine: 'wiredTiger' }
-  });
-  try {
-    // This Vite process never shares a signing key or connection with the regular API.
-    process.env.LOCAL_DEMO = 'true';
-    process.env.JWT_SECRET = randomBytes(32).toString('hex');
-    const demo = require('../backend/demo.js');
-    const name = 'relief_test_' + randomUUID().replaceAll('-', '');
-    const api = await demo.createDemoApi(name, replica.getUri());
-    return { api, stop: () => replica.stop() };
-  } catch (error) {
-    await replica.stop();
-    throw error;
-  }
-}
 
 export default {
   ...config,
@@ -58,9 +37,10 @@ export default {
             req.url = req.url.replace('/api/local-test/', '/api/');
             api(req, res);
           } catch (error) {
-            server.config.logger.error('Test roles unavailable: ' + error.name);
+            const message = startupMessage(error);
+            server.config.logger.error([message, error.constructor.name, error.code].filter(Boolean).join(' '));
             res.writeHead(503, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ message: 'Could not start the test database. Check your internet connection and backend dependencies, then retry.' }));
+            res.end(JSON.stringify({ message }));
           }
         });
       }
